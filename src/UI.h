@@ -9,7 +9,8 @@ public:
     UI();
 
     void drawStartScreen(int width, int height) const;
-    void drawHUD(int width, int height, const std::string& roomName, bool showInteractPrompt, int floorStyle = 0) const;
+    void drawHUD(int width, int height, const std::string& roomName, bool showInteractPrompt, int floorStyle = 0,
+                 const char* promptLabel = "VIEW ARTWORK") const;
     void drawInteractionPanel(int width, int height, const ArtInfo& info) const;
     void showToast(const std::string& message) const;
 

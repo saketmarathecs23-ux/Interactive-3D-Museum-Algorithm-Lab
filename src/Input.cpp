@@ -7,6 +7,12 @@ Input::Input() {
     }
 }
 
+void Input::clear() {
+    for (int i = 0; i < 256; ++i) {
+        keys[i] = false;
+    }
+}
+
 void Input::setKeyDown(unsigned char key) {
     keys[tolower(key)] = true;
 }

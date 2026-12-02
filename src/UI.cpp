@@ -234,7 +234,8 @@ LegendItems fullControls(int floorStyle = 0) {
     LegendItems v;
     v.push_back(std::make_pair(std::string("W A S D"), std::string("MOVE")));
     v.push_back(std::make_pair(std::string("MOUSE"),   std::string("LOOK")));
-    v.push_back(std::make_pair(std::string("E"),       std::string("INTERACT")));
+    v.push_back(std::make_pair(std::string("E / CLICK"), std::string("INTERACT")));
+    v.push_back(std::make_pair(std::string("R-CLICK"), std::string("MENU")));
     v.push_back(std::make_pair(std::string("L"),       std::string("LIGHTS")));
     v.push_back(std::make_pair(std::string("F"),       floorStyle == 0 ? std::string("FLOOR (MARBLE)") : std::string("FLOOR (WOOD)")));
     v.push_back(std::make_pair(std::string("ESC"),     std::string("EXIT")));
@@ -243,7 +244,8 @@ LegendItems fullControls(int floorStyle = 0) {
 
 LegendItems compactControls(int floorStyle = 0) {
     LegendItems v;
-    v.push_back(std::make_pair(std::string("E"),   std::string("INTERACT")));
+    v.push_back(std::make_pair(std::string("E / CLICK"), std::string("INTERACT")));
+    v.push_back(std::make_pair(std::string("R-CLICK"), std::string("MENU")));
     v.push_back(std::make_pair(std::string("L"),   std::string("LIGHTS")));
     v.push_back(std::make_pair(std::string("F"),   floorStyle == 0 ? std::string("FLOOR (MARBLE)") : std::string("FLOOR (WOOD)")));
     v.push_back(std::make_pair(std::string("ESC"), std::string("EXIT")));
@@ -383,7 +385,8 @@ void UI::drawStartScreen(int width, int height) const {
 // ---------------------------------------------------------------------------
 // HUD
 // ---------------------------------------------------------------------------
-void UI::drawHUD(int width, int height, const std::string& roomName, bool showInteractPrompt, int floorStyle) const {
+void UI::drawHUD(int width, int height, const std::string& roomName, bool showInteractPrompt, int floorStyle,
+                 const char* promptLabel) const {
     setOrthographicProjection(width, height);
 
     const float w = (float)width, h = (float)height;
@@ -492,7 +495,7 @@ void UI::drawHUD(int width, int height, const std::string& roomName, bool showIn
 
     // --- Interaction prompt pill ---
     if (f > 0.01f) {
-        const std::string label = "VIEW ARTWORK";
+        const std::string label = promptLabel;
         const float capW = keycapWidth("E");
         const float textW = spacedWidth(fBody(), label, 2.0f);
         const float pw = capW + 12.0f + textW + 36.0f, ph = 40.0f;

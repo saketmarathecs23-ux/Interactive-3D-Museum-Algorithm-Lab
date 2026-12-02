@@ -6,24 +6,26 @@
 #define M_PI 3.14159265358979323846
 #endif
 
-// Light positions for the 6 museum rooms
-static const GLfloat g_lightPositions[6][4] = {
+// Light positions for the 6 galleries and the Algorithm Lab
+static const GLfloat g_lightPositions[7][4] = {
     {   0.0f, 3.85f,   0.0f, 1.0f }, // 0: Main Hall
     { -12.5f, 3.85f,   0.0f, 1.0f }, // 1: Modern Gallery
     {  12.5f, 3.85f,   0.0f, 1.0f }, // 2: Classical Gallery
     {   0.0f, 3.85f, -12.5f, 1.0f }, // 3: Sculpture Gallery
     { -12.5f, 3.85f, -12.5f, 1.0f }, // 4: Impressionist Gallery
-    {  12.5f, 3.85f, -12.5f, 1.0f }  // 5: Renaissance Gallery
+    {  12.5f, 3.85f, -12.5f, 1.0f }, // 5: Renaissance Gallery
+    {   0.0f, 3.85f,  12.0f, 1.0f }  // 6: Algorithm Lab
 };
 
 // Fixture light colors (RGB)
-static const float g_lightColors[6][3] = {
+static const float g_lightColors[7][3] = {
     { 0.95f, 0.92f, 0.85f }, // Main Hall: Warm neutral
     { 0.70f, 0.82f, 1.00f }, // Modern: Cool daylight
     { 1.00f, 0.88f, 0.65f }, // Classical: Warm gold
     { 0.92f, 0.92f, 0.95f }, // Sculpture: Crisp gallery white
     { 0.95f, 0.80f, 0.72f }, // Impressionist: Warm soft sunset
-    { 0.98f, 0.86f, 0.60f }  // Renaissance: Amber gold
+    { 0.98f, 0.86f, 0.60f }, // Renaissance: Amber gold
+    { 0.55f, 0.60f, 0.70f }  // Algorithm Lab: dim cool, so the screens stand out
 };
 
 Lighting::Lighting() : enabled(true) {}
@@ -38,7 +40,7 @@ void Lighting::init() {
     
     GLfloat spec[] = { 0.5f, 0.5f, 0.5f, 1.0f };
 
-    for (int i = 0; i < 6; ++i) {
+    for (int i = 0; i < 7; ++i) {
         GLenum lightEnum = GL_LIGHT0 + i;
         GLfloat diff[4] = { g_lightColors[i][0] * 0.85f, g_lightColors[i][1] * 0.85f, g_lightColors[i][2] * 0.85f, 1.0f };
         GLfloat amb[4]  = { g_lightColors[i][0] * 0.12f, g_lightColors[i][1] * 0.12f, g_lightColors[i][2] * 0.12f, 1.0f };
@@ -60,7 +62,7 @@ void Lighting::init() {
 
 void Lighting::apply() {
     if (!enabled) return;
-    for (int i = 0; i < 6; ++i) {
+    for (int i = 0; i < 7; ++i) {
         glLightfv(GL_LIGHT0 + i, GL_POSITION, g_lightPositions[i]);
     }
 }
@@ -69,19 +71,19 @@ void Lighting::toggle() {
     enabled = !enabled;
     if (enabled) {
         glEnable(GL_LIGHTING);
-        for (int i = 0; i < 6; ++i) {
+        for (int i = 0; i < 7; ++i) {
             glEnable(GL_LIGHT0 + i);
         }
     } else {
         glDisable(GL_LIGHTING);
-        for (int i = 0; i < 6; ++i) {
+        for (int i = 0; i < 7; ++i) {
             glDisable(GL_LIGHT0 + i);
         }
     }
 }
 
 const float* Lighting::getLightPos(int index) const {
-    if (index >= 0 && index < 6) {
+    if (index >= 0 && index < 7) {
         return g_lightPositions[index];
     }
     return g_lightPositions[0];
@@ -291,5 +293,8 @@ void Lighting::drawFixtures() const {
 
     // 5: Renaissance Gallery: track along X
     drawCeilingTrack(12.5f, -12.5f, true, 8.0f, g_lightColors[5], enabled);
+
+    // 6: Algorithm Lab: track along X
+    drawCeilingTrack(0.0f, 12.0f, true, 8.0f, g_lightColors[6], enabled);
 }
 

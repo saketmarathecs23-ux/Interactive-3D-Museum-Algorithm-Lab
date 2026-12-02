@@ -2,6 +2,7 @@
 #define ARTWORK_H
 
 #include <string>
+#include "Camera.h" // Vector3
 
 struct ArtInfo {
     std::string title;
@@ -23,8 +24,10 @@ public:
     static void setFrameTextures(unsigned int goldTex, unsigned int woodTex);
 
     void draw() const;
-    bool isPlayerNear(float px, float pz) const;
+    // True if the ray hits the canvas; t is the distance to it.
+    bool isHitBy(const Vector3& eye, const Vector3& dir, float& t) const;
     ArtInfo getInfo() const { return info; }
+    Vector3 getPosition() const { return {x, y, z}; }
 
 private:
     float x, y, z;
@@ -32,7 +35,6 @@ private:
     float rotY;
     int style; // Procedural art style generator index
     ArtInfo info;
-    float interactionRadius;
     unsigned int textureID;
     FrameType frameType;
     

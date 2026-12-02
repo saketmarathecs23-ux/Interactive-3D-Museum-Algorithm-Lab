@@ -31,8 +31,8 @@ public:
     std::string getCurrentRoomName() const;
     const std::vector<BoundingBox>& getCollisionBoundaries() const { return collisionBoundaries; }
     
-    bool isPlayerNearInteractable(const Vector3& playerPos) const;
-    ArtInfo getCurrentInteractableInfo() const;
+    // Nearest painting the ray hits, within range and in the visitor's room.
+    bool pickArtwork(const Vector3& eye, const Vector3& dir, float range, ArtInfo& info) const;
 
 private:
     std::vector<Room> rooms;
@@ -41,7 +41,6 @@ private:
     std::vector<BoundingBox> collisionBoundaries;
     
     int currentRoomIndex;
-    mutable int currentInteractableIndex; // Cache for interaction
     int floorStyle; // 0 = Polished Marble, 1 = Rich Hardwood
     
     // Artwork textures
@@ -66,6 +65,7 @@ private:
     unsigned int texFrameWood;
 
     void updateCurrentRoom(const Vector3& playerPos);
+    bool inSameRoom(float ax, float az, float bx, float bz) const;
     void buildArchitecture() const;
     void drawFloors() const;
     void drawWalls() const;

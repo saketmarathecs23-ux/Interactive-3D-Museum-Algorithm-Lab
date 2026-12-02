@@ -71,6 +71,20 @@ void Camera::processMouse(float deltaX, float deltaY) {
     if (pitch < -89.0f) pitch = -89.0f;
 }
 
+Vector3 Camera::getLookDirection() const {
+    const float radYaw = yaw * (float)M_PI / 180.0f;
+    const float radPitch = pitch * (float)M_PI / 180.0f;
+    return {(float)(cos(radYaw) * cos(radPitch)), (float)sin(radPitch),
+            (float)(sin(radYaw) * cos(radPitch))};
+}
+
+void Camera::teleport(float newX, float newZ, float newYaw) {
+    x = newX;
+    z = newZ;
+    yaw = newYaw;
+    pitch = 0.0f;
+}
+
 void Camera::applyView() const {
     float radYaw = yaw * M_PI / 180.0f;
     float radPitch = pitch * M_PI / 180.0f;

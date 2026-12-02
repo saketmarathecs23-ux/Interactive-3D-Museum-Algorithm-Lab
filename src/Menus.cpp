@@ -1,0 +1,38 @@
+#include "Menus.h"
+#include <GL/freeglut.h>
+
+Menus createMenus(void (*handler)(int command)) {
+    // Submenus must exist before the menu that contains them.
+    const char* rooms[] = { "Main Hall", "Modern Art", "Classical Art", "Sculpture",
+                            "Impressionist", "Renaissance", "Algorithm Lab" };
+    const int goTo = glutCreateMenu(handler);
+    for (int i = 0; i < 7; ++i) glutAddMenuEntry(rooms[i], CMD_GOTO + i);
+
+    const char* exhibits[] = { "Line drawing", "Mid-point circle", "Area filling", "Line clipping",
+                               "Polygon clipping", "2-D transformations", "Window to viewport" };
+    const int open = glutCreateMenu(handler);
+    for (int i = 0; i < 7; ++i) glutAddMenuEntry(exhibits[i], CMD_EXHIBIT + i);
+
+    const int floor = glutCreateMenu(handler);
+    glutAddMenuEntry("Polished marble", CMD_FLOOR_MARBLE);
+    glutAddMenuEntry("Hardwood", CMD_FLOOR_WOOD);
+
+    Menus menus;
+    menus.walking = glutCreateMenu(handler);
+    glutAddSubMenu("Go to", goTo);
+    glutAddSubMenu("Open exhibit", open);
+    glutAddSubMenu("Floor", floor);
+    glutAddMenuEntry("Lights on / off", CMD_LIGHTS);
+    glutAddMenuEntry("Exit museum", CMD_EXIT);
+
+    menus.exhibit = glutCreateMenu(handler);
+    glutAddMenuEntry("Previous method", CMD_PREVIOUS);
+    glutAddMenuEntry("Next method", CMD_NEXT);
+    glutAddMenuEntry("Increase size", CMD_INCREASE);
+    glutAddMenuEntry("Decrease size", CMD_DECREASE);
+    glutAddMenuEntry("Pause / play", CMD_PAUSE);
+    glutAddMenuEntry("Single step", CMD_STEP);
+    glutAddMenuEntry("Restart", CMD_RESTART);
+    glutAddMenuEntry("Back to museum", CMD_CLOSE);
+    return menus;
+}

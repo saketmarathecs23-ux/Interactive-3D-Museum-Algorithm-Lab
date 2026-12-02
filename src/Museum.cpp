@@ -5,7 +5,7 @@
 #include <cmath>
 #include <algorithm>
 
-Museum::Museum() : currentRoomIndex(0), currentInteractableIndex(-1), floorStyle(0),
+Museum::Museum() : currentRoomIndex(0), floorStyle(0),
                    texRenaissance(0), texImpressionist(0), texModern(0), texSurrealism(0), texMonaLisa(0),
                    texStarryNight(0), texGreatWave(0), texMondrian(0), texPearlEarring(0), texKandinsky(0), texVenus(0),
                    texFloorMarble(0), texFloorWood(0), texWallPlaster(0), texBaseboard(0), texFrameGold(0), texFrameWood(0) {}
@@ -42,6 +42,7 @@ void Museum::init() {
     rooms.push_back({"SCULPTURE GALLERY", -5.0f, -20.0f, 5.0f, -5.0f});
     rooms.push_back({"IMPRESSIONIST GALLERY", -20.0f, -20.0f, -5.0f, -5.0f});
     rooms.push_back({"RENAISSANCE GALLERY", 5.0f, -20.0f, 20.0f, -5.0f});
+    rooms.push_back({"ALGORITHM LAB", -10.0f, 5.0f, 10.0f, 19.0f});
     
     // Create Collision Boundaries
     createCollisionBoundaries();
@@ -69,7 +70,7 @@ void Museum::init() {
         {"THE GREAT WAVE", "Hokusai", "Ukiyo-e", "One of the most recognizable works of Japanese art in the world."}, texGreatWave, FRAME_WOOD));
     
     // Main Hall (Entrance / Info)
-    artworks.push_back(Artwork(-2.0f, 2.0f, 4.8f, 2.0f, 1.5f, 180.0f, 4, 
+    artworks.push_back(Artwork(-3.5f, 2.0f, 4.8f, 2.0f, 1.5f, 180.0f, 4, 
         {"MUSEUM INTRODUCTION", "Curator", "Information", "Welcome to the Interactive 3D Museum."}, 0, FRAME_WOOD));
     
     artworks.push_back(Artwork(-3.5f, 2.0f, -4.8f, 1.5f, 2.0f, 0.0f, 0,
@@ -109,7 +110,13 @@ void Museum::createCollisionBoundaries() {
     
     // Outer walls
     collisionBoundaries.push_back(BoundingBox(-20-t, -20-t, 20+t, -20+t)); // Back
-    collisionBoundaries.push_back(BoundingBox(-20-t, 5-t, 20+t, 5+t));     // Front
+    collisionBoundaries.push_back(BoundingBox(-20-t, 5-t, -2, 5+t));       // Front, left of lab door
+    collisionBoundaries.push_back(BoundingBox(2, 5-t, 20+t, 5+t));         // Front, right of lab door
+
+    // Algorithm Lab
+    collisionBoundaries.push_back(BoundingBox(-10-t, 5, -10+t, 19+t));     // Left
+    collisionBoundaries.push_back(BoundingBox(10-t, 5, 10+t, 19+t));       // Right
+    collisionBoundaries.push_back(BoundingBox(-10-t, 19-t, 10+t, 19+t));   // Back
     collisionBoundaries.push_back(BoundingBox(-20-t, -20-t, -20+t, 5+t));  // Left
     collisionBoundaries.push_back(BoundingBox(20-t, -20-t, 20+t, 5+t));    // Right
     
@@ -190,22 +197,27 @@ std::string Museum::getCurrentRoomName() const {
     return "UNKNOWN AREA";
 }
 
-bool Museum::isPlayerNearInteractable(const Vector3& playerPos) const {
-    currentInteractableIndex = -1;
-    for (size_t i = 0; i < artworks.size(); ++i) {
-        if (artworks[i].isPlayerNear(playerPos.x, playerPos.z)) {
-            currentInteractableIndex = i;
-            return true;
-        }
+bool Museum::inSameRoom(float ax, float az, float bx, float bz) const {
+    for (const auto& room : rooms) {
+        if (room.contains(ax, az) && room.contains(bx, bz)) return true;
     }
     return false;
 }
 
-ArtInfo Museum::getCurrentInteractableInfo() const {
-    if (currentInteractableIndex >= 0 && currentInteractableIndex < artworks.size()) {
-        return artworks[currentInteractableIndex].getInfo();
+bool Museum::pickArtwork(const Vector3& eye, const Vector3& dir, float range, ArtInfo& info) const {
+    bool found = false;
+    float nearest = range;
+    for (const auto& art : artworks) {
+        const Vector3 p = art.getPosition();
+        float t;
+        // Same room only, otherwise a painting could be picked through a wall.
+        if (inSameRoom(eye.x, eye.z, p.x, p.z) && art.isHitBy(eye, dir, t) && t <= nearest) {
+            nearest = t;
+            info = art.getInfo();
+            found = true;
+        }
     }
-    return {"", "", "", ""};
+    return found;
 }
 
 void Museum::buildArchitecture() const {
@@ -244,13 +256,15 @@ void Museum::drawFloors() const {
     glDisable(GL_CULL_FACE); // Floor must never be culled
 
     const float tileSize = 2.5f;
-    const float minX = -20.0f, maxX = 20.0f;
-    const float minZ = -20.0f, maxZ = 5.0f;
+    // {minX, maxX, minZ, maxZ}: the original galleries, then the Algorithm Lab
+    const float areas[2][4] = { {-20.0f, 20.0f, -20.0f, 5.0f}, {-10.0f, 10.0f, 5.0f, 19.0f} };
     const float step = 1.0f; // 1m subdivision ensures smooth point lighting and specular sheen
 
     glBegin(GL_QUADS);
     glNormal3f(0.0f, 1.0f, 0.0f);
-    for (float x = minX; x < maxX; x += step) {
+    for (const auto& area : areas)
+    for (float x = area[0]; x < area[1]; x += step) {
+        const float maxX = area[1], minZ = area[2], maxZ = area[3];
         float xNext = std::min(x + step, maxX);
         for (float z = minZ; z < maxZ; z += step) {
             float zNext = std::min(z + step, maxZ);
@@ -380,7 +394,14 @@ void Museum::drawWalls() const {
     
     // Outer boundary walls
     drawTexturedWallBlock(-20, -20, 20, -20, h); // Back
-    drawTexturedWallBlock(-20, 5, 20, 5, h);     // Front
+    drawTexturedWallBlock(-20, 5, -2, 5, h);     // Front, with the lab doorway
+    drawTexturedDoorTop(-2, 5, 2, 5, h);
+    drawTexturedWallBlock(2, 5, 20, 5, h);
+
+    // Algorithm Lab
+    drawTexturedWallBlock(-10, 19, -10, 5, h);
+    drawTexturedWallBlock(-10, 19, 10, 19, h);
+    drawTexturedWallBlock(10, 5, 10, 19, h);
     drawTexturedWallBlock(-20, 5, -20, -20, h);  // Left
     drawTexturedWallBlock(20, -20, 20, 5, h);    // Right
     
@@ -528,7 +549,13 @@ void Museum::drawBaseboards() const {
 
     // Outer boundary walls (only interior face)
     drawBaseboardSegment(-20, -20, 20, -20, 1, false, false); // Back (facing +Z)
-    drawBaseboardSegment(-20, 5, 20, 5, 2, false, false);     // Front (facing -Z)
+    drawBaseboardSegment(-20, 5, -10, 5, 2, false, false);    // Front (facing -Z)
+    drawBaseboardSegment(-10, 5, -2, 5, 3, false, true);      // shared with the lab
+    drawBaseboardSegment(2, 5, 10, 5, 3, true, false);
+    drawBaseboardSegment(10, 5, 20, 5, 2, false, false);
+    drawBaseboardSegment(-10, 19, -10, 5, 1, false, false);   // Lab left (facing +X)
+    drawBaseboardSegment(-10, 19, 10, 19, 2, false, false);   // Lab back (facing -Z)
+    drawBaseboardSegment(10, 5, 10, 19, 1, false, false);     // Lab right (facing -X)
     drawBaseboardSegment(-20, 5, -20, -20, 1, false, false);  // Left (facing +X)
     drawBaseboardSegment(20, -20, 20, 5, 1, false, false);    // Right (facing -X)
 
@@ -577,14 +604,16 @@ void Museum::drawCeilings() const {
     glColor3f(1.0f, 1.0f, 1.0f);
     glDisable(GL_CULL_FACE); // Ceiling must never be culled
 
-    const float minX = -20.0f, maxX = 20.0f;
-    const float minZ = -20.0f, maxZ = 5.0f;
+    // {minX, maxX, minZ, maxZ}: the original galleries, then the Algorithm Lab
+    const float areas[2][4] = { {-20.0f, 20.0f, -20.0f, 5.0f}, {-10.0f, 10.0f, 5.0f, 19.0f} };
     const float step = 2.0f;
     const float tileSize = 3.0f;
 
     glBegin(GL_QUADS);
     glNormal3f(0.0f, -1.0f, 0.0f); // Normal pointing down
-    for (float x = minX; x < maxX; x += step) {
+    for (const auto& area : areas)
+    for (float x = area[0]; x < area[1]; x += step) {
+        const float maxX = area[1], minZ = area[2], maxZ = area[3];
         float xNext = std::min(x + step, maxX);
         for (float z = minZ; z < maxZ; z += step) {
             float zNext = std::min(z + step, maxZ);

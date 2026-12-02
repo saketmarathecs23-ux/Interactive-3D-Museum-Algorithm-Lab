@@ -25,6 +25,8 @@ public:
     void applyView() const;
     
     Vector3 getPosition() const { return {x, y, z}; }
+    Vector3 getLookDirection() const; // unit vector through the crosshair
+    void teleport(float newX, float newZ, float newYaw);
 
 private:
     float x, y, z;

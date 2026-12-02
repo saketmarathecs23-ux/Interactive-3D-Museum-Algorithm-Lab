@@ -1,4 +1,5 @@
 #include "Artwork.h"
+#include "Picking.h"
 #include <GL/freeglut.h>
 #include <cmath>
 
@@ -17,7 +18,7 @@ void Artwork::setFrameTextures(unsigned int goldTex, unsigned int woodTex) {
 Artwork::Artwork(float x, float y, float z, float width, float height, float rotY, 
                  int style, const ArtInfo& info, unsigned int textureID, FrameType frameType)
     : x(x), y(y), z(z), width(width), height(height), rotY(rotY), style(style), info(info), 
-      interactionRadius(3.5f), textureID(textureID), frameType(frameType) {}
+      textureID(textureID), frameType(frameType) {}
 
 void Artwork::draw() const {
     glPushMatrix();
@@ -403,8 +404,7 @@ void Artwork::generateProceduralArt() const {
     glEnable(GL_LIGHTING);
 }
 
-bool Artwork::isPlayerNear(float px, float pz) const {
-    float dx = px - x;
-    float dz = pz - z;
-    return std::sqrt(dx*dx + dz*dz) < interactionRadius;
+bool Artwork::isHitBy(const Vector3& eye, const Vector3& dir, float& t) const {
+    // The frame counts as part of the picture.
+    return rayHitsPanel(eye, dir, {x, y, z}, rotY, width + 0.3f, height + 0.3f, t);
 }

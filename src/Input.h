@@ -8,6 +8,7 @@ public:
     void setKeyDown(unsigned char key);
     void setKeyUp(unsigned char key);
     bool isKeyDown(unsigned char key) const;
+    void clear(); // release every key
 
 private:
     bool keys[256];
