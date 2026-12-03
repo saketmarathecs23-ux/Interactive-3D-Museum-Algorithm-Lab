@@ -11,8 +11,9 @@ shadows, first-person camera and HUD) is the work of **olibbeto**:
 [Interactive-3D-Museum-Art-Gallery-Explorer](https://github.com/olibbeto/Interactive-3D-Museum-Art-Gallery-Explorer),
 reused with the author's permission.
 
-This version adds the Algorithm Lab, menus and picking, the extra view modes, the
-interactive installations, the guide robot and the feedback effects. `git log` and
+This version adds the Algorithm Lab, the open-air Sculpture Garden, 1st / 2nd / 3rd
+person views with a walking avatar, reflective floors, menus and picking, the extra
+projections, the interactive installations, the guide robot and the feedback effects. `git log` and
 `git diff bb9c3f6` show exactly what changed.
 
 ## Run
@@ -36,6 +37,8 @@ CMake downloads freeGLUT the first time, so that build needs an internet connect
 | `E` or left click | Open the painting or screen under the crosshair; ask the guide for a tour |
 | Hold left button | Poke the soft ball |
 | Right click | Menu (different on a full-screen exhibit) |
+| `1` `2` `3` | First, second or third person view |
+| `R` | Floor reflections on / off |
 | `T` | Guided tour on / off |
 | `P` | Perspective, orthographic, top, isometric, oblique |
 | `V` | Stereo: off, side by side, red-cyan |
@@ -65,11 +68,15 @@ pauses, `N` steps once, `R` restarts, `E` or `Esc` closes.
 | III | Sutherland-Hodgman | Lab screen 5 | `Algorithms.cpp` |
 | III | 2-D transforms, homogeneous matrices | Lab screen 6 | `Algorithms.cpp` |
 | III | Viewing pipeline, window to viewport | Lab screen 7; minimap | `Exhibits.cpp`, `Views.cpp` |
+| III | Reflection transformation | Mirror-polished floors (`R`) | `main.cpp` |
+| IV | Viewing coordinates, camera placement | 1st / 2nd / 3rd person (`1` `2` `3`) | `CameraRig.cpp` |
 | IV | Projections, viewports | `P`, `M` | `Views.cpp` |
 | IV | Depth buffer, depth sort, back-face removal | Lab bench (`Z`, `C`) | `Installations.cpp` |
-| V | Object hierarchy, transformations | Guide robot's arms and head | `GuideRobot.cpp` |
+| V | Object hierarchy, transformations | Guide robot, avatar's limbs, garden orrery | `GuideRobot.cpp`, `Avatar.cpp`, `Garden.cpp` |
+| V | Physical modelling (particles under gravity) | Garden fountain | `Garden.cpp` |
+| V | Object visual appearance | Sky, sunlight, fog, procedural textures | `Garden.cpp` |
 | V | Behaviour modelling | Robot's idle / walk / talk / wait states | `GuideRobot.cpp` |
-| V | Collision detection | Walls, plinths, robot | `Camera.cpp` |
+| V | Collision detection | Walls, plinths, robot; camera kept inside rooms | `Camera.cpp`, `CameraRig.cpp` |
 | V | Force computation, smoothing, surface deformation | Soft ball | `Installations.cpp` |
 | V | Viewing the 3-D world (stereo) | `V` | `Views.cpp` |
 
@@ -78,6 +85,12 @@ pauses, `N` steps once, `R` restarts, `E` or `Esc` closes.
 Indexed colour; request and sample input modes; real trackers, gesture input and
 haptic hardware; haptic texturing; 3-D clipping; scan-line, BSP-tree, area
 subdivision and octree visibility methods.
+
+## Performance
+
+Each room's contents are drawn only when the room can be seen (from inside, or through a
+doorway), and static geometry is kept in display lists. On Intel Iris Xe graphics most
+views take 7 to 16 ms per frame; side-by-side stereo about 22 ms.
 
 ## Source layout
 
@@ -89,3 +102,5 @@ subdivision and octree visibility methods.
 | `src/Exhibits`, `AlgoRoom` | Lab screens and their controls |
 | `src/Menus`, `Picking`, `Views` | Menus, ray picking, projections and stereo |
 | `src/Installations`, `GuideRobot`, `Feedback`, `Overlay` | 3-D pieces, robot, sound, extra HUD |
+| `src/CameraRig`, `Avatar` | Person views and the visitor's body |
+| `src/Garden` | Sculpture Garden, sky and sunlight |

@@ -11,7 +11,7 @@ namespace {
 const float PI_F = 3.14159265f;
 
 // Where the pieces stand (x, z). Museum.cpp has matching collision boxes.
-const float GASKET_X = 0.0f, GASKET_Z = -18.2f;
+const float GASKET_X = -3.5f, GASKET_Z = -18.2f; // beside the garden door
 const float BENCH_X = 0.0f, BENCH_Z = 12.0f;
 const Vector3 BALL = { 3.2f, 1.45f, -8.0f };
 const float BALL_R = 0.42f;
@@ -63,14 +63,20 @@ void sign(float x, float y, float z, float rotY, const char* title, const char* 
     glDisable(GL_CULL_FACE);
     glColor3f(0.07f, 0.08f, 0.11f);
     glBegin(GL_QUADS);
-    glVertex3f(-1.25f, -0.10f, -0.005f); glVertex3f(1.25f, -0.10f, -0.005f);
-    glVertex3f(1.25f, 0.30f, -0.005f);   glVertex3f(-1.25f, 0.30f, -0.005f);
+    glVertex3f(-1.25f, -0.10f, 0.0f); glVertex3f(1.25f, -0.10f, 0.0f);
+    glVertex3f(1.25f, 0.30f, 0.0f);   glVertex3f(-1.25f, 0.30f, 0.0f);
     glEnd();
     glLineWidth(1.5f);
-    glColor3f(0.95f, 0.76f, 0.32f);
-    strokeTextCentred(0.14f, 0.095f, title);
-    glColor3f(0.92f, 0.93f, 0.96f);
-    strokeTextCentred(-0.03f, 0.07f, detail);
+    for (int side = 0; side < 2; ++side) { // readable from both sides
+        glPushMatrix();
+        if (side == 1) glRotatef(180.0f, 0.0f, 1.0f, 0.0f);
+        glTranslatef(0.0f, 0.0f, 0.004f); // just in front of the backing
+        glColor3f(0.95f, 0.76f, 0.32f);
+        strokeTextCentred(0.14f, 0.095f, title);
+        glColor3f(0.92f, 0.93f, 0.96f);
+        strokeTextCentred(-0.03f, 0.07f, detail);
+        glPopMatrix();
+    }
     glPopMatrix();
     glPopAttrib();
 }
@@ -288,7 +294,6 @@ void Installations::drawBench(bool allowTricks, const Vector3& viewer) const {
     const std::string both = std::string("culling ") + (culling ? "ON" : "OFF") +
                              " (C)   wireframe (X)";
     sign(BENCH_X, 2.72f, BENCH_Z, 180.0f, "HIDDEN SURFACE REMOVAL", detail.c_str());
-    sign(BENCH_X, 2.72f, BENCH_Z + 0.02f, 0.0f, "HIDDEN SURFACE REMOVAL", detail.c_str());
     sign(BENCH_X, 2.28f, BENCH_Z, 180.0f, "BACK-FACE TEST", both.c_str());
 }
 
@@ -363,10 +368,12 @@ void Installations::drawBall() const {
     sign(BALL.x, 2.35f, BALL.z, 0.0f, "SOFT TOUCH", "aim and hold the mouse button");
 }
 
-void Installations::draw(bool allowTricks, const Vector3& viewer) {
-    drawGasket();
-    drawBall();
-    drawBench(allowTricks, viewer);
+void Installations::draw(bool allowTricks, const Vector3& viewer, bool sculptureRoom, bool lab) {
+    if (sculptureRoom) {
+        drawGasket();
+        drawBall();
+    }
+    if (lab) drawBench(allowTricks, viewer);
 }
 
 bool Installations::pickBall(const Vector3& eye, const Vector3& dir, float range) const {

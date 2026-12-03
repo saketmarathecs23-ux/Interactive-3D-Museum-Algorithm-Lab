@@ -4,9 +4,9 @@
 Menus createMenus(void (*handler)(int command)) {
     // Submenus must exist before the menu that contains them.
     const char* rooms[] = { "Main Hall", "Modern Art", "Classical Art", "Sculpture",
-                            "Impressionist", "Renaissance", "Algorithm Lab" };
+                            "Impressionist", "Renaissance", "Algorithm Lab", "Sculpture Garden" };
     const int goTo = glutCreateMenu(handler);
-    for (int i = 0; i < 7; ++i) glutAddMenuEntry(rooms[i], CMD_GOTO + i);
+    for (int i = 0; i < 8; ++i) glutAddMenuEntry(rooms[i], CMD_GOTO + i);
 
     const char* exhibits[] = { "Line drawing", "Mid-point circle", "Area filling", "Line clipping",
                                "Polygon clipping", "2-D transformations", "Window to viewport" };
@@ -18,12 +18,16 @@ Menus createMenus(void (*handler)(int command)) {
     glutAddMenuEntry("Hardwood", CMD_FLOOR_WOOD);
 
     const int view = glutCreateMenu(handler);
+    glutAddMenuEntry("1st person", CMD_PERSON + 0);
+    glutAddMenuEntry("2nd person", CMD_PERSON + 1);
+    glutAddMenuEntry("3rd person", CMD_PERSON + 2);
     const char* projections[] = { "Perspective", "Orthographic", "Top view", "Isometric", "Oblique" };
     for (int i = 0; i < 5; ++i) glutAddMenuEntry(projections[i], CMD_PROJECTION + i);
     glutAddMenuEntry("Stereo off", CMD_STEREO + 0);
     glutAddMenuEntry("Stereo side by side", CMD_STEREO + 1);
     glutAddMenuEntry("Stereo red-cyan", CMD_STEREO + 2);
     glutAddMenuEntry("Minimap on / off", CMD_MINIMAP);
+    glutAddMenuEntry("Floor reflections on / off", CMD_REFLECTIONS);
 
     const int demos = glutCreateMenu(handler);
     glutAddMenuEntry("Gasket: next level", CMD_GASKET);

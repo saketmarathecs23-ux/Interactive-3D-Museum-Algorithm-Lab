@@ -27,7 +27,9 @@ enum MenuCommand {
     CMD_GASKET,
     CMD_VISIBILITY,
     CMD_CULLING,
-    CMD_WIREFRAME
+    CMD_WIREFRAME,
+    CMD_PERSON = 800,  // + PersonView
+    CMD_REFLECTIONS = 900
 };
 
 struct Menus {

@@ -17,6 +17,7 @@ public:
     bool isInteractionPanelOpen() const { return interactionPanelOpen; }
     void openInteractionPanel() { interactionPanelOpen = true; }
     void closeInteractionPanel() { interactionPanelOpen = false; }
+    void setCrosshairVisible(bool visible) { crosshairVisible = visible; }
 
 private:
     bool interactionPanelOpen;
@@ -28,6 +29,7 @@ private:
     mutable int   panelOpenMs;     // when the info panel last opened
     mutable int   lastPanelMs;     // previous panel frame (detects re-open)
     mutable float crosshairFocus;  // 0 = idle, 1 = looking at artwork
+    bool crosshairVisible = true;
     mutable std::string lastRoomName;
     mutable std::string toastMessage;
     mutable int   toastStartMs;

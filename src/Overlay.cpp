@@ -66,6 +66,8 @@ void help(int width, int height) {
         { "E or left click", "Open a painting or lab screen, talk to the guide" },
         { "Hold left button", "Poke the soft ball" },
         { "Right click", "Menu: rooms, exhibits, views, demos" },
+        { "1 / 2 / 3", "First, second or third person view" },
+        { "R", "Floor reflections on / off" },
         { "T", "Guided tour on / off" },
         { "P", "Next projection" },
         { "V", "Stereo: off, side by side, red-cyan" },

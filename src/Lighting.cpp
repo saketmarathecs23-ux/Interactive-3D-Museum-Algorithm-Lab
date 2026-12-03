@@ -272,29 +272,29 @@ static void drawCeilingTrack(float cx, float cz, bool alongX, float length, cons
     }
 }
 
-void Lighting::drawFixtures() const {
+void Lighting::drawFixtures(const bool* visible) const {
     glDisable(GL_TEXTURE_2D);
 
     // Track lighting system in each of the 6 galleries
     // 0: Main Hall: central track along Z
-    drawCeilingTrack(0.0f, 0.0f, false, 6.0f, g_lightColors[0], enabled);
+    if (!visible || visible[0]) drawCeilingTrack(0.0f, 0.0f, false, 6.0f, g_lightColors[0], enabled);
 
     // 1: Modern Gallery: track along X
-    drawCeilingTrack(-12.5f, 0.0f, true, 8.0f, g_lightColors[1], enabled);
+    if (!visible || visible[1]) drawCeilingTrack(-12.5f, 0.0f, true, 8.0f, g_lightColors[1], enabled);
 
     // 2: Classical Gallery: track along X
-    drawCeilingTrack(12.5f, 0.0f, true, 8.0f, g_lightColors[2], enabled);
+    if (!visible || visible[2]) drawCeilingTrack(12.5f, 0.0f, true, 8.0f, g_lightColors[2], enabled);
 
     // 3: Sculpture Gallery: track along X
-    drawCeilingTrack(0.0f, -12.5f, true, 6.0f, g_lightColors[3], enabled);
+    if (!visible || visible[3]) drawCeilingTrack(0.0f, -12.5f, true, 6.0f, g_lightColors[3], enabled);
 
     // 4: Impressionist Gallery: track along X
-    drawCeilingTrack(-12.5f, -12.5f, true, 8.0f, g_lightColors[4], enabled);
+    if (!visible || visible[4]) drawCeilingTrack(-12.5f, -12.5f, true, 8.0f, g_lightColors[4], enabled);
 
     // 5: Renaissance Gallery: track along X
-    drawCeilingTrack(12.5f, -12.5f, true, 8.0f, g_lightColors[5], enabled);
+    if (!visible || visible[5]) drawCeilingTrack(12.5f, -12.5f, true, 8.0f, g_lightColors[5], enabled);
 
     // 6: Algorithm Lab: track along X
-    drawCeilingTrack(0.0f, 12.0f, true, 8.0f, g_lightColors[6], enabled);
+    if (!visible || visible[6]) drawCeilingTrack(0.0f, 12.0f, true, 8.0f, g_lightColors[6], enabled);
 }
 

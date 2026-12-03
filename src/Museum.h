@@ -25,11 +25,17 @@ public:
     void updateAnimations(float deltaTime);
     // ceiling = false opens the roof for the overhead projections.
     void draw(const Vector3& playerPos, const float sculptureLightPos[4] = nullptr,
-              bool ceiling = true) const;
+              bool ceiling = true, bool floor = true) const;
+    // The floor alone; alpha < 1 blends it over a reflection.
+    void drawFloors(float alpha = 1.0f) const;
+    void addCollisionBoxes(const std::vector<BoundingBox>& extra) {
+        collisionBoundaries.insert(collisionBoundaries.end(), extra.begin(), extra.end());
+    }
     
     void toggleFloorStyle();
     int getFloorStyle() const { return floorStyle; }
 
+    void trackVisitor(const Vector3& p) { updateCurrentRoom(p); } // for the location banner
     std::string getCurrentRoomName() const;
     const std::vector<BoundingBox>& getCollisionBoundaries() const { return collisionBoundaries; }
     
@@ -47,7 +53,7 @@ private:
     int currentRoomIndex;
     int floorStyle; // 0 = Polished Marble, 1 = Rich Hardwood
     // Display lists for the parts of the building that never change
-    mutable unsigned int wallList, ceilingList;
+    mutable unsigned int wallList, ceilingList, floorList;
     
     // Artwork textures
     unsigned int texRenaissance;
@@ -71,8 +77,7 @@ private:
     unsigned int texFrameWood;
 
     void updateCurrentRoom(const Vector3& playerPos);
-    void buildArchitecture(bool ceiling) const;
-    void drawFloors() const;
+    void buildArchitecture(bool ceiling, bool floor) const;
     void drawWalls() const;
     void drawBaseboards() const;
     void drawCeilings() const;

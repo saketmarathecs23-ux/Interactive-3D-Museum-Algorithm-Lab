@@ -4,6 +4,7 @@
 #include <functional>
 #include <vector>
 #include "Camera.h"
+#include "CameraRig.h" // Eye
 
 // How the 3-D world is put on the screen: projections, stereo and the minimap.
 enum Projection { PERSPECTIVE, ORTHOGRAPHIC, TOP_VIEW, ISOMETRIC, OBLIQUE, PROJECTION_COUNT };
@@ -16,8 +17,9 @@ const char* stereoName(Stereo s);
 bool isOverhead(Projection p);
 
 // Sets up viewport, projection and view matrices, then calls drawWorld (twice
-// in stereo). shake nudges the eye sideways for collision feedback.
-void renderViews(const Camera& camera, int width, int height, Projection projection, Stereo stereo,
+// in stereo). view is the camera for perspective and orthographic views; the
+// overhead views centre on the visitor. shake nudges the eye for feedback.
+void renderViews(const Eye& view, const Vector3& visitor, int width, int height, Projection projection, Stereo stereo,
                  float shake, const std::function<void()>& drawWorld);
 
 // Solid strips along the tops of the walls, so overhead views read as a plan.

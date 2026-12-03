@@ -20,7 +20,7 @@ struct Leg {
 const std::vector<Leg>& tour() {
     static const std::vector<Leg> legs = {
         { "the Modern Art Gallery",
-          "Modern art. Walk up to a painting, put the crosshair on it and click.",
+          "Modern art. Click a painting to read about it. Press 3 to see yourself.",
           { {0, 0}, {-3, 0}, {-7, 0}, {-9, 0} } },
         { "the Classical Gallery",
           "Classical works. The floor, walls and frames are all texture mapped.",
@@ -31,9 +31,12 @@ const std::vector<Leg>& tour() {
         { "the Sculpture Gallery",
           "Press G to subdivide the Sierpinski gasket, and poke the soft ball.",
           { {12.5f, -12.5f}, {7, -12.5f}, {3, -12.5f}, {0, -12.8f} } },
+        { "the Sculpture Garden",
+          "Open sky, a particle fountain and an orrery. Press 2 to face yourself.",
+          { {0, -16.5f}, {0, -21}, {0, -25} } },
         { "the Impressionist Gallery",
           "Impressionism. Press V for side-by-side or red-cyan stereo.",
-          { {-3, -12.5f}, {-7, -12.5f}, {-12.5f, -12.5f} } },
+          { {0, -21}, {0, -16.5f}, {0, -12.8f}, {-3, -12.5f}, {-7, -12.5f}, {-12.5f, -12.5f} } },
         { "the Algorithm Lab",
           "The Algorithm Lab. Click a screen; Z, C and X change the bench.",
           { {-12.5f, -7}, {-12.5f, -3}, {-9, 0}, {-3, 0}, {0, 0}, {0, 4}, {0, 7}, {2.6f, 9} } },

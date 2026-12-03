@@ -236,6 +236,7 @@ LegendItems fullControls() {
     v.push_back(std::make_pair(std::string("MOUSE"),   std::string("LOOK")));
     v.push_back(std::make_pair(std::string("E / CLICK"), std::string("INTERACT")));
     v.push_back(std::make_pair(std::string("R-CLICK"), std::string("MENU")));
+    v.push_back(std::make_pair(std::string("1 2 3"),   std::string("VIEW")));
     v.push_back(std::make_pair(std::string("T"),       std::string("TOUR")));
     v.push_back(std::make_pair(std::string("H"),       std::string("ALL KEYS")));
     v.push_back(std::make_pair(std::string("ESC"),     std::string("EXIT")));
@@ -404,7 +405,7 @@ void UI::drawHUD(int width, int height, const std::string& roomName, bool showIn
     const float target = (showInteractPrompt && !interactionPanelOpen) ? 1.0f : 0.0f;
     crosshairFocus += (target - crosshairFocus) * std::min(1.0f, dt * 12.0f);
     const float f = crosshairFocus;
-    {
+    if (crosshairVisible) {
         const float gap = 7.0f + 3.0f * f, tickA = 1.0f - 0.65f * f;
         glColor4f(0.0f, 0.0f, 0.0f, 0.45f);            // dark halo keeps it visible on white walls
         diamond(cx, cy, 3.6f);

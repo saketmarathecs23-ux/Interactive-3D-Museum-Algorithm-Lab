@@ -18,6 +18,10 @@
 #include "GuideRobot.h"
 #include "Feedback.h"
 #include "Overlay.h"
+#include "CameraRig.h"
+#include "Avatar.h"
+#include "Garden.h"
+#include <cmath>
 
 // Global instances
 Camera camera(0.0f, 1.7f, 3.0f); // Player starts inside the museum, away from the back wall
@@ -29,6 +33,9 @@ AlgoRoom algoRoom;
 Installations installations;
 GuideRobot robot;
 Feedback feedback;
+Garden garden;
+Avatar avatar;
+CameraRig rig;
 
 // Window size
 int windowWidth = 1280;
@@ -44,6 +51,7 @@ Projection projection = PERSPECTIVE;
 Stereo stereo = MONO;
 bool showMinimap = true;
 bool showHelp = false;
+bool reflections = true;
 
 // Menus and cursor
 Menus menus = {0, 0};
@@ -63,23 +71,29 @@ struct Target {
     ArtInfo info;
 };
 
+Eye viewEye() { return rig.eye(camera, museum.getCollisionBoundaries()); }
+
 Target pickTarget() {
     Target target = {-1, false, false, false, ArtInfo()};
     if (projection != PERSPECTIVE) return target; // the crosshair ray assumes perspective
 
-    const Vector3 eye = camera.getPosition();
-    const Vector3 dir = camera.getLookDirection();
+    const Eye aim = rig.aim(camera, museum.getCollisionBoundaries());
+    const Vector3 eye = aim.pos, dir = aim.dir;
+    // In 3rd person the ray starts behind the visitor, so reach that much further.
+    const Vector3 head = camera.getPosition();
+    const float extra = std::sqrt((eye.x - head.x) * (eye.x - head.x) + (eye.y - head.y) * (eye.y - head.y) +
+                                  (eye.z - head.z) * (eye.z - head.z));
 
     // Free-standing things come first: they are in front of the walls.
     const Vector3 guide = robot.getPosition();
-    if (museum.inSameRoom(eye.x, eye.z, guide.x, guide.z) && robot.isHitBy(eye, dir, PICK_RANGE)) {
+    if (museum.inSameRoom(eye.x, eye.z, guide.x, guide.z) && robot.isHitBy(eye, dir, PICK_RANGE + extra)) {
         target.robot = true;
-    } else if (museum.inSameRoom(eye.x, eye.z, 3.2f, -8.0f) && installations.pickBall(eye, dir, 4.0f)) {
+    } else if (museum.inSameRoom(eye.x, eye.z, 3.2f, -8.0f) && installations.pickBall(eye, dir, 4.0f + extra)) {
         target.ball = true;
     } else {
-        target.station = algoRoom.pickStation(eye, dir, PICK_RANGE);
+        target.station = algoRoom.pickStation(eye, dir, PICK_RANGE + extra);
         if (target.station < 0) {
-            target.artwork = museum.pickArtwork(eye, dir, PICK_RANGE, target.info);
+            target.artwork = museum.pickArtwork(eye, dir, PICK_RANGE + extra, target.info);
         }
     }
     return target;
@@ -111,7 +125,8 @@ void activateTarget() {
     } else if (target.robot) {
         if (!robot.isTouring()) startTour();
     } else if (target.ball) {
-        installations.press(camera.getPosition(), camera.getLookDirection());
+        const Eye aim = rig.aim(camera, museum.getCollisionBoundaries());
+        installations.press(aim.pos, aim.dir);
         feedback.playTouch();
     }
 }
@@ -131,33 +146,158 @@ void init() {
 
     // Initialize museum content
     museum.init();
+    garden.init();
+    museum.addCollisionBoxes(garden.collisionBoxes());
 
     // Ignore key repeat to ensure smooth WASD movement
     glutIgnoreKeyRepeat(1);
+}
+
+bool indoorsVisible();
+bool reflectionsOn() { return reflections && !isOverhead(projection) && indoorsVisible(); }
+
+// Visibility culling. A room is drawn only if the visitor is in it, or can see
+// into it: some sample point in the room, or just inside one of its doorways,
+// is roughly in front of the camera with no wall in between.
+struct RoomShape {
+    float minX, minZ, maxX, maxZ;
+    std::vector<std::pair<float, float> > doors; // door centres on the room's edge
+};
+
+const RoomShape ROOM_SHAPES[8] = {
+    { -5, -5, 5, 5, { {-5, 0}, {5, 0}, {0, -5}, {0, 5} } },                 // 0 Main Hall
+    { -20, -5, -5, 5, { {-5, 0}, {-12.5f, -5} } },                          // 1 Modern
+    { 5, -5, 20, 5, { {5, 0}, {12.5f, -5} } },                              // 2 Classical
+    { -5, -20, 5, -5, { {0, -5}, {-5, -12.5f}, {5, -12.5f}, {0, -20} } },   // 3 Sculpture
+    { -20, -20, -5, -5, { {-12.5f, -5}, {-5, -12.5f} } },                   // 4 Impressionist
+    { 5, -20, 20, -5, { {12.5f, -5}, {5, -12.5f} } },                       // 5 Renaissance
+    { -10, 5, 10, 19, { {0, 5} } },                                         // 6 Algorithm Lab
+    { -14, -44, 14, -20, { {0, -20} } }                                     // 7 Garden
+};
+bool roomVisible[8] = { true, true, true, true, true, true, true, true };
+
+bool pointVisible(const Eye& e, float x, float z) {
+    const float dx = x - e.pos.x, dz = z - e.pos.z;
+    const float distance = std::sqrt(dx * dx + dz * dz);
+    // More than about 75 degrees off the view direction cannot be on screen
+    if (distance > 0.5f && dx * e.dir.x + dz * e.dir.z < 0.26f * distance * std::sqrt(1.0f - e.dir.y * e.dir.y)) return false;
+    return lineOfSight(e.pos, { x, 1.5f, z }, museum.getCollisionBoundaries());
+}
+
+void updateVisibility(const Eye& e) {
+    for (int r = 0; r < 8; ++r) {
+        const RoomShape& room = ROOM_SHAPES[r];
+        bool seen = isOverhead(projection) ||
+                    (e.pos.x >= room.minX && e.pos.x <= room.maxX && e.pos.z >= room.minZ && e.pos.z <= room.maxZ);
+        // Just inside each doorway: the centre and both sides
+        for (size_t d = 0; d < room.doors.size() && !seen; ++d) {
+            float x = room.doors[d].first, z = room.doors[d].second;
+            const bool sideWall = std::fabs(x - room.minX) < 0.01f || std::fabs(x - room.maxX) < 0.01f;
+            if (sideWall) x += std::fabs(x - room.minX) < 0.01f ? 0.3f : -0.3f;
+            else z += std::fabs(z - room.minZ) < 0.01f ? 0.3f : -0.3f;
+            for (float along : { 0.0f, -1.5f, 1.5f }) {
+                if (pointVisible(e, sideWall ? x : x + along, sideWall ? z + along : z)) { seen = true; break; }
+            }
+        }
+        // A grid of points over the floor
+        for (int gx = 1; gx <= 4 && !seen; ++gx)
+            for (int gz = 1; gz <= 4 && !seen; ++gz)
+                seen = pointVisible(e, room.minX + (room.maxX - room.minX) * gx / 5.0f,
+                                    room.minZ + (room.maxZ - room.minZ) * gz / 5.0f);
+        roomVisible[r] = seen;
+    }
+}
+
+bool indoorsVisible() {
+    for (int r = 0; r < 7; ++r) if (roomVisible[r]) return true;
+    return false;
+}
+
+// Everything except the polished floor. mirrored: drawn upside down as the
+// floor's reflection, so cast shadows (which lie on the floor) are left out.
+void drawScene(bool mirrored) {
+    const bool overhead = isOverhead(projection);
+    const Vector3 me = camera.getPosition();
+
+    // Pass sculpture gallery light position for planar dynamic shadows
+    const float* sculpLight = (!mirrored && lighting.isEnabled()) ? lighting.getLightPos(3) : nullptr;
+
+    // Draw the museum architecture, artworks, and sculptures with dynamic planar shadows
+    if (indoorsVisible()) museum.draw(me, sculpLight, !overhead, !reflectionsOn());
+
+    // Draw glowing ceiling track lights and spotlights
+    if (!overhead) lighting.drawFixtures(roomVisible);
+
+    // Algorithm Lab wall screens
+    if (roomVisible[6]) algoRoom.drawScreens();
+
+    // Outdoors: garden and anything standing in it is lit by the sun
+    if (roomVisible[7] && !mirrored) garden.draw(); // too small in the reflection to matter
+
+    const Vector3 guide = robot.getPosition();
+    if (Garden::isOutside(guide.z)) garden.beginSunlight();
+    robot.draw();
+    if (Garden::isOutside(guide.z)) garden.endSunlight();
+
+    const bool showBody = overhead || rig.avatarVisible(camera, museum.getCollisionBoundaries());
+    if (showBody) {
+        if (Garden::isOutside(me.z)) garden.beginSunlight();
+        avatar.draw(me, camera.getForward(), camera.getLookDirection().y);
+        if (Garden::isOutside(me.z)) garden.endSunlight();
+    }
+
+    installations.draw(!overhead && me.z > 5.0f, viewEye().pos, roomVisible[3], roomVisible[6]);
+    if (overhead) drawWallTops(museum.getCollisionBoundaries());
+
+    if (!mirrored) {
+        Garden::blobShadow(guide.x, guide.z, 0.55f);
+        if (showBody) Garden::blobShadow(me.x, me.z, 0.5f);
+    }
 }
 
 // Everything in the 3-D world. Called once per eye.
 void drawWorld() {
     // Apply lighting after the view transform, so lights stay fixed in the world
     lighting.apply();
-
     const bool overhead = isOverhead(projection);
+    const Eye view = viewEye();
+    const Vector3 eye = view.pos;
+    updateVisibility(view);
+    if (!overhead && roomVisible[7]) garden.drawSky(eye);
 
-    // Pass sculpture gallery light position for planar dynamic shadows
-    const float* sculpLight = lighting.isEnabled() ? lighting.getLightPos(3) : nullptr;
+    if (reflectionsOn()) {
+        // Planar reflection with the stencil buffer:
+        // 1. mark the floor's pixels in the stencil buffer, drawing nothing visible
+        GLboolean colourMask[4];
+        glGetBooleanv(GL_COLOR_WRITEMASK, colourMask); // anaglyph stereo uses one per eye
+        glClear(GL_STENCIL_BUFFER_BIT);
+        glEnable(GL_STENCIL_TEST);
+        glStencilFunc(GL_ALWAYS, 1, 0xFF);
+        glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE);
+        glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+        glDepthMask(GL_FALSE);
+        museum.drawFloors();
+        glDepthMask(GL_TRUE);
+        glColorMask(colourMask[0], colourMask[1], colourMask[2], colourMask[3]);
 
-    // Draw the museum architecture, artworks, and sculptures with dynamic planar shadows
-    museum.draw(camera.getPosition(), sculpLight, !overhead);
+        // 2. draw the world reflected in y = 0, only where the floor is
+        glStencilFunc(GL_EQUAL, 1, 0xFF);
+        glStencilOp(GL_KEEP, GL_KEEP, GL_KEEP);
+        glPushMatrix();
+        glScalef(1.0f, -1.0f, 1.0f); // reflection transformation about the floor plane
+        glFrontFace(GL_CW);          // mirroring reverses the winding of every polygon
+        lighting.apply();            // lights are reflected too
+        if (!overhead && roomVisible[7]) garden.drawSky(eye);
+        drawScene(true);
+        glFrontFace(GL_CCW);
+        glPopMatrix();
+        glDisable(GL_STENCIL_TEST);
+        lighting.apply();
 
-    // Draw glowing ceiling track lights and spotlights
-    if (!overhead) lighting.drawFixtures();
-
-    // Algorithm Lab wall screens
-    algoRoom.drawScreens();
-
-    robot.draw();
-    installations.draw(!overhead && camera.getPosition().z > 5.0f, camera.getPosition());
-    if (overhead) drawWallTops(museum.getCollisionBoundaries());
+        // 3. the floor itself, partly transparent, over its reflection
+        museum.drawFloors(museum.getFloorStyle() == 0 ? 0.80f : 0.88f);
+    }
+    drawScene(false);
 }
 
 void drawHud() {
@@ -167,6 +307,7 @@ void drawHud() {
         overlay::stereoCrosshairs(windowWidth, windowHeight);
     } else {
         const Target target = pickTarget();
+        ui.setCrosshairVisible(rig.getMode() != SECOND_PERSON);
         const char* label = target.station >= 0 ? "OPEN EXHIBIT"
                           : target.robot ? "ASK FOR A TOUR"
                           : target.ball ? "HOLD TO POKE"
@@ -184,6 +325,9 @@ void drawHud() {
     std::string mode;
     if (projection != PERSPECTIVE) mode = std::string(projectionName(projection)) + "   (P for next)";
     else if (stereo != MONO) mode = std::string(stereoName(stereo)) + "   (V for next)";
+    if (rig.getMode() != FIRST_PERSON && !isOverhead(projection)) {
+        mode = std::string(personName(rig.getMode())) + " VIEW   (1 2 3)" + (mode.empty() ? "" : "   |   " + mode);
+    }
     overlay::modeBanner(windowWidth, windowHeight, mode);
 
     overlay::subtitle(windowWidth, windowHeight, robot.subtitle());
@@ -203,7 +347,9 @@ void display() {
         return;
     }
 
-    renderViews(camera, windowWidth, windowHeight, projection, stereo, feedback.shake(), drawWorld);
+    museum.trackVisitor(camera.getPosition());
+    renderViews(viewEye(), camera.getPosition(), windowWidth, windowHeight, projection, stereo,
+                feedback.shake(), drawWorld);
 
     // A full-screen exhibit replaces the HUD
     if (algoRoom.isOpen()) {
@@ -264,7 +410,11 @@ void step(float deltaTime) {
                                  p.z + 0.3f > r.minZ && p.z - 0.3f < r.maxZ;
         if (!overlapping) obstacles.push_back(r);
 
+        const Vector3 before = camera.getPosition();
         camera.update(input, deltaTime, obstacles); // collision detection
+        const Vector3 after = camera.getPosition();
+        avatar.update(deltaTime, std::sqrt((after.x - before.x) * (after.x - before.x) +
+                                           (after.z - before.z) * (after.z - before.z)));
         const bool moving = input.isKeyDown('w') || input.isKeyDown('a') ||
                             input.isKeyDown('s') || input.isKeyDown('d');
         touching = moving && camera.isBlocked();
@@ -278,6 +428,9 @@ void step(float deltaTime) {
     }
 
     feedback.update(deltaTime, touching);
+    rig.update(deltaTime);
+    museum.trackVisitor(camera.getPosition());
+    garden.update(deltaTime);
     installations.update(deltaTime);
     museum.updateAnimations(deltaTime);
     algoRoom.update(deltaTime);
@@ -302,6 +455,16 @@ void toggleLights() {
 void toggleFloor() {
     museum.toggleFloorStyle();
     ui.showToast(museum.getFloorStyle() == 0 ? "FLOOR: POLISHED MARBLE" : "FLOOR: RICH HARDWOOD");
+}
+
+void setPerson(PersonView p) {
+    rig.setMode(p);
+    ui.showToast(std::string(personName(p)) + " VIEW");
+}
+
+void toggleReflections() {
+    reflections = !reflections;
+    ui.showToast(reflections ? "FLOOR REFLECTIONS: ON" : "FLOOR REFLECTIONS: OFF");
 }
 
 void setProjection(Projection p) {
@@ -341,16 +504,17 @@ void toggleWireframe() {
 
 // Where "Go to" puts the visitor in each room: x, z, heading in degrees
 void goToRoom(int room) {
-    static const float spots[7][3] = {
+    static const float spots[8][3] = {
         {   0.0f,  2.0f, -90.0f }, // Main Hall
         {  -8.0f,  0.0f, 180.0f }, // Modern Art
         {   8.0f,  0.0f,   0.0f }, // Classical Art
         {   0.0f, -7.0f, -90.0f }, // Sculpture
         { -12.5f, -9.0f, -90.0f }, // Impressionist
         {  12.5f, -9.0f, -90.0f }, // Renaissance
-        {   0.0f,  8.0f,  90.0f }  // Algorithm Lab
+        {   0.0f,  8.0f,  90.0f }, // Algorithm Lab
+        {   0.0f, -23.0f, -90.0f } // Sculpture Garden
     };
-    if (room < 0 || room >= 7) return;
+    if (room < 0 || room >= 8) return;
     camera.teleport(spots[room][0], spots[room][1], spots[room][2]);
 }
 
@@ -367,6 +531,10 @@ void menuSelected(int command) {
         setProjection((Projection)(command - CMD_PROJECTION));
     } else if (command >= CMD_STEREO && command < CMD_STEREO + STEREO_COUNT) {
         setStereo((Stereo)(command - CMD_STEREO));
+    } else if (command >= CMD_PERSON && command < CMD_PERSON + PERSON_COUNT) {
+        setPerson((PersonView)(command - CMD_PERSON));
+    } else if (command == CMD_REFLECTIONS) {
+        toggleReflections();
     } else {
         switch (command) {
             case CMD_LIGHTS:       toggleLights(); break;
@@ -419,6 +587,10 @@ bool walkingCommand(char key) {
         case 'x': toggleWireframe(); return true;
         case 'k': toggleSound(); return true;
         case 'h': showHelp = !showHelp; return true;
+        case '1': setPerson(FIRST_PERSON); return true;
+        case '2': setPerson(SECOND_PERSON); return true;
+        case '3': setPerson(THIRD_PERSON); return true;
+        case 'r': toggleReflections(); return true;
         default: return false;
     }
 }

@@ -296,10 +296,10 @@ void Artwork::generateProceduralArt() const {
         strokeTextCentred(0.50f * h, 0.17f * h, "WELCOME");
         glLineWidth(1.5f);
         glColor3f(0.93f, 0.94f, 0.96f);
-        strokeTextCentred(0.27f * h, 0.085f * h, "Six galleries and an Algorithm Lab");
+        strokeTextCentred(0.27f * h, 0.085f * h, "Six galleries, a lab and a garden");
         strokeTextCentred(0.05f * h, 0.085f * h, "Lab: through the door on your left");
         strokeTextCentred(-0.15f * h, 0.085f * h, "Press T for a guided tour");
-        strokeTextCentred(-0.35f * h, 0.085f * h, "Right-click for the menu");
+        strokeTextCentred(-0.35f * h, 0.085f * h, "1, 2, 3: change your point of view");
         glColor3f(0.25f, 0.85f, 0.95f);
         strokeTextCentred(-0.60f * h, 0.11f * h, "Press H for all controls");
         glLineWidth(1.0f);

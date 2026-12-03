@@ -15,7 +15,8 @@ public:
     void update(float deltaTime);
     // allowTricks: hidden-surface tricks only make sense from inside the lab,
     // where no wall can stand between the visitor and the bench.
-    void draw(bool allowTricks, const Vector3& viewer);
+    // sculptureRoom / lab: whether those rooms can be seen (visibility culling)
+    void draw(bool allowTricks, const Vector3& viewer, bool sculptureRoom = true, bool lab = true);
 
     // Sierpinski gasket
     void cycleGasketLevel() { gasketLevel = (gasketLevel + 1) % LEVELS; }

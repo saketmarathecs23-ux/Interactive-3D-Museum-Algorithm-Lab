@@ -9,7 +9,10 @@
 4. **Unit III.** *Go to*, *Algorithm Lab*. Open line drawing, press `N` to step and explain `p`.
    Open line clipping, click two new endpoints, switch algorithms with the arrows.
 5. **Unit IV.** At the bench press `Z` twice and `C`. Then `P` through the projections, `V` for stereo.
-6. **Finish.** Press `T` and let the robot start the tour.
+6. **Views.** Press `3` and walk: the avatar's limbs swing. Press `2` to face yourself, `1` to return.
+7. **Garden.** *Go to*, *Sculpture Garden*: sky, fog, the fountain's particles and the orrery.
+   Back inside, point out the reflections in the marble (`R` toggles them).
+8. **Finish.** Press `T` and let the robot start the tour.
 
 Practise with sound on, and know that `H` shows every key if you blank.
 
@@ -69,6 +72,24 @@ c = 7 Ns/m, F = 27 N, so it settles at `x = F/k = 15 cm`. Integrated with semi-i
 Vertices near the contact move inwards with a Gaussian falloff and normals are recomputed.
 
 **Side-by-side stereo?** Two views 65 mm apart with off-axis (skewed) frusta that converge at 4 m.
+
+**How do the floor reflections work?** Three passes with the stencil buffer: mark the floor's pixels,
+draw the whole scene again under `glScalef(1, -1, 1)` (a reflection about y = 0) only where the stencil
+is set, with the polygon winding flipped and lights reflected too, then draw the floor 80% opaque on top.
+
+**What are 1st, 2nd and 3rd person views?** Where the viewing coordinate frame is placed: at the eyes,
+in front of the visitor looking back, or behind the shoulder. The camera position is pulled towards the
+visitor if a wall is in the way (segment against wall boxes, slab method). (`CameraRig.cpp`)
+
+**How does the fountain work?** 700 particles, each with a position and velocity. Every frame gravity
+changes the velocity and the velocity changes the position (Euler integration); a drop that falls
+below the water is re-emitted at the nozzle. Each is drawn as a short streak along its velocity.
+
+**Why does the orrery count as a hierarchy?** The moon's transform is applied inside the planet's,
+which is inside the sun's: rotate the planet's orbit and the moon goes with it.
+
+**How did you keep it fast?** Visibility culling: a room is drawn only if the camera is in it or has
+a clear line of sight into it. Static geometry (walls, ceiling, floor, gasket) lives in display lists.
 
 **The three I's and five components of VR?** Immersion, interaction, imagination. Components:
 VR engine, input and output devices, software and databases, user, task. Be honest that this is a

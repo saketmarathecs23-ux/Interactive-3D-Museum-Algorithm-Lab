@@ -5,7 +5,7 @@
 #include <cmath>
 #include <algorithm>
 
-Museum::Museum() : currentRoomIndex(0), floorStyle(0), wallList(0), ceilingList(0),
+Museum::Museum() : currentRoomIndex(0), floorStyle(0), wallList(0), ceilingList(0), floorList(0),
                    texRenaissance(0), texImpressionist(0), texModern(0), texSurrealism(0), texMonaLisa(0),
                    texStarryNight(0), texGreatWave(0), texMondrian(0), texPearlEarring(0), texKandinsky(0), texVenus(0),
                    texFloorMarble(0), texFloorWood(0), texWallPlaster(0), texBaseboard(0), texFrameGold(0), texFrameWood(0) {}
@@ -43,6 +43,7 @@ void Museum::init() {
     rooms.push_back({"IMPRESSIONIST GALLERY", -20.0f, -20.0f, -5.0f, -5.0f});
     rooms.push_back({"RENAISSANCE GALLERY", 5.0f, -20.0f, 20.0f, -5.0f});
     rooms.push_back({"ALGORITHM LAB", -10.0f, 5.0f, 10.0f, 19.0f});
+    rooms.push_back({"SCULPTURE GARDEN", -14.0f, -44.0f, 14.0f, -20.0f});
     
     // Create Collision Boundaries
     createCollisionBoundaries();
@@ -109,7 +110,8 @@ void Museum::createCollisionBoundaries() {
     float t = 0.5f; // Wall thickness approximation
     
     // Outer walls
-    collisionBoundaries.push_back(BoundingBox(-20-t, -20-t, 20+t, -20+t)); // Back
+    collisionBoundaries.push_back(BoundingBox(-20-t, -20-t, -2, -20+t));   // Back, left of garden door
+    collisionBoundaries.push_back(BoundingBox(2, -20-t, 20+t, -20+t));     // Back, right of garden door
     collisionBoundaries.push_back(BoundingBox(-20-t, 5-t, -2, 5+t));       // Front, left of lab door
     collisionBoundaries.push_back(BoundingBox(2, 5-t, 20+t, 5+t));         // Front, right of lab door
 
@@ -149,7 +151,7 @@ void Museum::createCollisionBoundaries() {
     collisionBoundaries.push_back(BoundingBox(5-t, -10, 5+t, -5));
     
     // Interactive installations: gasket, soft ball and lab bench
-    collisionBoundaries.push_back(BoundingBox(-0.6f, -18.8f, 0.6f, -17.6f));
+    collisionBoundaries.push_back(BoundingBox(-4.1f, -18.8f, -2.9f, -17.6f));
     collisionBoundaries.push_back(BoundingBox(2.7f, -8.5f, 3.7f, -7.5f));
     collisionBoundaries.push_back(BoundingBox(-1.5f, 11.4f, 1.5f, 12.6f));
 
@@ -165,10 +167,10 @@ void Museum::updateAnimations(float deltaTime) {
     }
 }
 
-void Museum::draw(const Vector3& playerPos, const float sculptureLightPos[4], bool ceiling) const {
+void Museum::draw(const Vector3& playerPos, const float sculptureLightPos[4], bool ceiling, bool floor) const {
     const_cast<Museum*>(this)->updateCurrentRoom(playerPos);
     
-    buildArchitecture(ceiling);
+    buildArchitecture(ceiling, floor);
     
     for (const auto& art : artworks) {
         art.draw();
@@ -225,8 +227,8 @@ bool Museum::pickArtwork(const Vector3& eye, const Vector3& dir, float range, Ar
     return found;
 }
 
-void Museum::buildArchitecture(bool ceiling) const {
-    drawFloors(); // not listed: the floor style can change
+void Museum::buildArchitecture(bool ceiling, bool floor) const {
+    if (floor) drawFloors(); // not listed: the floor style can change
 
     // Walls, skirting and ceiling are static, so record them once and replay.
     if (wallList == 0) {
@@ -244,14 +246,19 @@ void Museum::buildArchitecture(bool ceiling) const {
     if (ceiling) glCallList(ceilingList);
 }
 
-void Museum::drawFloors() const {
+void Museum::drawFloors(float alpha) const {
     glEnable(GL_TEXTURE_2D);
+    // alpha < 1 lets a reflection drawn beforehand show through the polish
+    if (alpha < 1.0f) {
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    }
 
     if (floorStyle == 0) {
         // Polished White Carrara Marble
         glBindTexture(GL_TEXTURE_2D, texFloorMarble);
         GLfloat mat_ambient[]  = { 0.35f, 0.35f, 0.35f, 1.0f };
-        GLfloat mat_diffuse[]  = { 0.95f, 0.95f, 0.95f, 1.0f };
+        GLfloat mat_diffuse[]  = { 0.95f, 0.95f, 0.95f, alpha };
         GLfloat mat_specular[] = { 0.65f, 0.65f, 0.65f, 1.0f };
         glMaterialfv(GL_FRONT_AND_BACK, GL_AMBIENT, mat_ambient);
         glMaterialfv(GL_FRONT_AND_BACK, GL_DIFFUSE, mat_diffuse);
@@ -261,7 +268,7 @@ void Museum::drawFloors() const {
         // Luxury Polished Hardwood Parquet
         glBindTexture(GL_TEXTURE_2D, texFloorWood);
         GLfloat mat_ambient[]  = { 0.30f, 0.25f, 0.20f, 1.0f };
-        GLfloat mat_diffuse[]  = { 0.88f, 0.82f, 0.78f, 1.0f };
+        GLfloat mat_diffuse[]  = { 0.88f, 0.82f, 0.78f, alpha };
         GLfloat mat_specular[] = { 0.38f, 0.32f, 0.28f, 1.0f };
         glMaterialfv(GL_FRONT_AND_BACK, GL_AMBIENT, mat_ambient);
         glMaterialfv(GL_FRONT_AND_BACK, GL_DIFFUSE, mat_diffuse);
@@ -277,6 +284,10 @@ void Museum::drawFloors() const {
     const float areas[2][4] = { {-20.0f, 20.0f, -20.0f, 5.0f}, {-10.0f, 10.0f, 5.0f, 19.0f} };
     const float step = 1.0f; // 1m subdivision ensures smooth point lighting and specular sheen
 
+    // Geometry only (no material) goes in the list, so both floor styles share it.
+    if (floorList == 0) {
+    floorList = glGenLists(1);
+    glNewList(floorList, GL_COMPILE);
     glBegin(GL_QUADS);
     glNormal3f(0.0f, 1.0f, 0.0f);
     for (const auto& area : areas)
@@ -301,8 +312,12 @@ void Museum::drawFloors() const {
         }
     }
     glEnd();
+    glEndList();
+    }
+    glCallList(floorList);
 
     glEnable(GL_CULL_FACE);
+    glDisable(GL_BLEND);
     glDisable(GL_TEXTURE_2D);
 }
 
@@ -410,7 +425,9 @@ void Museum::drawWalls() const {
     glBegin(GL_QUADS);
     
     // Outer boundary walls
-    drawTexturedWallBlock(-20, -20, 20, -20, h); // Back
+    drawTexturedWallBlock(-20, -20, -2, -20, h); // Back, with the garden doorway
+    drawTexturedDoorTop(-2, -20, 2, -20, h);
+    drawTexturedWallBlock(2, -20, 20, -20, h);
     drawTexturedWallBlock(-20, 5, -2, 5, h);     // Front, with the lab doorway
     drawTexturedDoorTop(-2, 5, 2, 5, h);
     drawTexturedWallBlock(2, 5, 20, 5, h);
@@ -565,7 +582,8 @@ void Museum::drawBaseboards() const {
     glBegin(GL_QUADS);
 
     // Outer boundary walls (only interior face)
-    drawBaseboardSegment(-20, -20, 20, -20, 1, false, false); // Back (facing +Z)
+    drawBaseboardSegment(-20, -20, -2, -20, 1, false, true);  // Back (facing +Z)
+    drawBaseboardSegment(2, -20, 20, -20, 1, true, false);
     drawBaseboardSegment(-20, 5, -10, 5, 2, false, false);    // Front (facing -Z)
     drawBaseboardSegment(-10, 5, -2, 5, 3, false, true);      // shared with the lab
     drawBaseboardSegment(2, 5, 10, 5, 3, true, false);
