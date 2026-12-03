@@ -249,10 +249,18 @@ void drawScene(bool mirrored) {
     installations.draw(!overhead && me.z > 5.0f, viewEye().pos, roomVisible[3], roomVisible[6]);
     if (overhead) drawWallTops(museum.getCollisionBoundaries());
 
-    if (!mirrored) {
-        Garden::blobShadow(guide.x, guide.z, 0.55f);
-        if (showBody) Garden::blobShadow(me.x, me.z, 0.5f);
+    if (mirrored) return;
+    // Outside, real shadows from the sun or moon; you cast one even in 1st person.
+    if (roomVisible[7]) {
+        if (Garden::isOutside(guide.z)) garden.castShadow([] { robot.draw(); });
+        if (Garden::isOutside(me.z)) {
+            garden.castShadow([&] { avatar.draw(me, camera.getForward(), camera.getLookDirection().y); });
+        }
+        garden.drawShadows();
     }
+    // Indoors, a soft disc under the feet
+    if (!Garden::isOutside(guide.z)) Garden::blobShadow(guide.x, guide.z, 0.55f);
+    if (showBody && !Garden::isOutside(me.z)) Garden::blobShadow(me.x, me.z, 0.5f);
 }
 
 // Everything in the 3-D world. Called once per eye.
@@ -467,6 +475,11 @@ void toggleReflections() {
     ui.showToast(reflections ? "FLOOR REFLECTIONS: ON" : "FLOOR REFLECTIONS: OFF");
 }
 
+void setTimeOfDay(Garden::TimeOfDay t) {
+    garden.setTimeOfDay(t);
+    ui.showToast(std::string("GARDEN: ") + Garden::timeName(t));
+}
+
 void setProjection(Projection p) {
     projection = p;
     if (p != PERSPECTIVE) stereo = MONO; // stereo needs a perspective view
@@ -535,6 +548,8 @@ void menuSelected(int command) {
         setPerson((PersonView)(command - CMD_PERSON));
     } else if (command == CMD_REFLECTIONS) {
         toggleReflections();
+    } else if (command >= CMD_TIME && command < CMD_TIME + Garden::TIME_COUNT) {
+        setTimeOfDay((Garden::TimeOfDay)(command - CMD_TIME));
     } else {
         switch (command) {
             case CMD_LIGHTS:       toggleLights(); break;
@@ -591,6 +606,7 @@ bool walkingCommand(char key) {
         case '2': setPerson(SECOND_PERSON); return true;
         case '3': setPerson(THIRD_PERSON); return true;
         case 'r': toggleReflections(); return true;
+        case 'n': setTimeOfDay((Garden::TimeOfDay)((garden.timeOfDay() + 1) % Garden::TIME_COUNT)); return true;
         default: return false;
     }
 }

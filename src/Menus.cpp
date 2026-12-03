@@ -28,6 +28,9 @@ Menus createMenus(void (*handler)(int command)) {
     glutAddMenuEntry("Stereo red-cyan", CMD_STEREO + 2);
     glutAddMenuEntry("Minimap on / off", CMD_MINIMAP);
     glutAddMenuEntry("Floor reflections on / off", CMD_REFLECTIONS);
+    glutAddMenuEntry("Garden: day", CMD_TIME + 0);
+    glutAddMenuEntry("Garden: sunset", CMD_TIME + 1);
+    glutAddMenuEntry("Garden: night", CMD_TIME + 2);
 
     const int demos = glutCreateMenu(handler);
     glutAddMenuEntry("Gasket: next level", CMD_GASKET);

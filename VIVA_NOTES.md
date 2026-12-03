@@ -11,6 +11,7 @@
 5. **Unit IV.** At the bench press `Z` twice and `C`. Then `P` through the projections, `V` for stereo.
 6. **Views.** Press `3` and walk: the avatar's limbs swing. Press `2` to face yourself, `1` to return.
 7. **Garden.** *Go to*, *Sculpture Garden*: sky, fog, the fountain's particles and the orrery.
+   Press `N` twice for sunset (long shadows, yours too) and night (lamps, stars, fireflies).
    Back inside, point out the reflections in the marble (`R` toggles them).
 8. **Finish.** Press `T` and let the robot start the tour.
 
@@ -80,6 +81,17 @@ is set, with the polygon winding flipped and lights reflected too, then draw the
 **What are 1st, 2nd and 3rd person views?** Where the viewing coordinate frame is placed: at the eyes,
 in front of the visitor looking back, or behind the shoulder. The camera position is pulled towards the
 visitor if a wall is in the way (segment against wall boxes, slab method). (`CameraRig.cpp`)
+
+**How are the garden shadows made?** Each object is drawn a second time through a shadow matrix that
+slides every point along the sun's direction L down to the ground: `P' = P - L (P.y - h) / L.y`. That
+flattened copy is not drawn in colour; it only sets a stencil bit, and only where the stencil says
+"garden ground". Then one dark, see-through quad is drawn where the bit is set, so overlapping shadows
+are not darkened twice. Low sun (sunset) means small `L.y`, so long shadows. (`Garden.cpp`)
+
+**How does day / sunset / night work?** Three presets (sun direction and colour, ambient, sky colours,
+fog distance, lamp level) blended over two seconds. The sky colour of each dome vertex comes from its
+height plus a glow towards the sun. At night lights 0-3 become point lights in the lamps; the gallery
+lights are saved and restored with `glPushAttrib(GL_LIGHTING_BIT)`.
 
 **How does the fountain work?** 700 particles, each with a position and velocity. Every frame gravity
 changes the velocity and the velocity changes the position (Euler integration); a drop that falls

@@ -68,6 +68,7 @@ void help(int width, int height) {
         { "Right click", "Menu: rooms, exhibits, views, demos" },
         { "1 / 2 / 3", "First, second or third person view" },
         { "R", "Floor reflections on / off" },
+        { "N", "Garden: day, sunset, night" },
         { "T", "Guided tour on / off" },
         { "P", "Next projection" },
         { "V", "Stereo: off, side by side, red-cyan" },

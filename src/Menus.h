@@ -29,7 +29,8 @@ enum MenuCommand {
     CMD_CULLING,
     CMD_WIREFRAME,
     CMD_PERSON = 800,  // + PersonView
-    CMD_REFLECTIONS = 900
+    CMD_REFLECTIONS = 900,
+    CMD_TIME = 1000    // + Garden::TimeOfDay
 };
 
 struct Menus {

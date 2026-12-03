@@ -24,9 +24,33 @@ struct Bench { float x, z, rotY; };
 const Bench BENCHES[] = { { -5.2f, -32.0f, 90.0f }, { 5.2f, -32.0f, -90.0f }, { 0.0f, -38.2f, 0.0f } };
 const float LAMPS[][2] = { { -3.0f, -24.5f }, { 3.0f, -24.5f }, { -4.0f, -38.8f }, { 4.0f, -38.8f } };
 
-// Direction towards the sun (also used to place the sun in the sky)
-const float SUN[3] = { 0.55f, 0.75f, -0.37f };
-const float HAZE[4] = { 0.80f, 0.86f, 0.90f, 1.0f };
+// Stencil bits used for the cast shadows (the floor reflections use bit 0)
+const GLuint GROUND_BIT = 0x40, SHADOW_BIT = 0x80;
+
+// One look per time of day; the garden blends between neighbouring ones.
+struct Preset {
+    float sunDir[3], sunColour[3], ambient[3];   // light towards the sun (or moon)
+    float haze[3], zenith[3], glow[3], cloud[3]; // sky
+    float discColour[3], discSize, haloColour[3], haloSize, haloAlpha;
+    float cloudAlpha, starAlpha, lampLevel, shadowStrength, fogEnd;
+};
+const Preset PRESETS[3] = {
+    { // day: high sun, blue sky
+      { 0.55f, 0.75f, -0.37f }, { 1.0f, 0.95f, 0.85f }, { 0.30f, 0.32f, 0.36f },
+      { 0.80f, 0.86f, 0.90f }, { 0.20f, 0.38f, 0.78f }, { 0.20f, 0.18f, 0.10f }, { 0.98f, 0.98f, 1.0f },
+      { 1.0f, 1.0f, 0.93f }, 2.4f, { 1.0f, 0.88f, 0.65f }, 11.0f, 0.45f,
+      0.75f, 0.0f, 0.0f, 0.42f, 95.0f },
+    { // sunset: low orange sun ahead as you walk out, long shadows
+      { 0.30f, 0.24f, -0.92f }, { 1.0f, 0.58f, 0.32f }, { 0.26f, 0.20f, 0.24f },
+      { 0.96f, 0.62f, 0.42f }, { 0.22f, 0.24f, 0.50f }, { 1.0f, 0.42f, 0.12f }, { 1.0f, 0.68f, 0.55f },
+      { 1.0f, 0.80f, 0.50f }, 3.4f, { 1.0f, 0.50f, 0.18f }, 18.0f, 0.55f,
+      0.80f, 0.0f, 0.35f, 0.34f, 85.0f },
+    { // night: pale moon, stars, lamps on
+      { -0.42f, 0.40f, -0.81f }, { 0.24f, 0.28f, 0.42f }, { 0.07f, 0.08f, 0.13f },
+      { 0.07f, 0.09f, 0.15f }, { 0.01f, 0.02f, 0.06f }, { 0.08f, 0.09f, 0.14f }, { 0.16f, 0.18f, 0.25f },
+      { 0.92f, 0.94f, 1.0f }, 1.7f, { 0.55f, 0.62f, 0.85f }, 7.0f, 0.25f,
+      0.55f, 1.0f, 1.0f, 0.20f, 60.0f }
+};
 
 void material(float r, float g, float b, float shine = 10.0f, float spec = 0.1f, float glow = 0.0f) {
     const GLfloat colour[] = { r, g, b, 1.0f };
@@ -123,23 +147,22 @@ unsigned int makeTexture(const std::vector<unsigned char>& rgb, int size) {
 
 unsigned char byte(float v) { return (unsigned char)(std::max(0.0f, std::min(1.0f, v)) * 255.0f); }
 
-// Sky colour by elevation in degrees
-void skyColour(float elevation, float c[3]) {
-    struct Key { float e, r, g, b; };
-    static const Key keys[] = {
-        { -90.0f, 0.62f, 0.70f, 0.64f }, { -1.0f, 0.78f, 0.84f, 0.86f }, { 0.0f, HAZE[0], HAZE[1], HAZE[2] },
-        { 12.0f, 0.62f, 0.76f, 0.92f }, { 40.0f, 0.38f, 0.58f, 0.88f }, { 90.0f, 0.20f, 0.38f, 0.78f }
-    };
-    for (size_t i = 0; i + 1 < sizeof(keys) / sizeof(keys[0]); ++i) {
-        if (elevation <= keys[i + 1].e) {
-            const float t = (elevation - keys[i].e) / (keys[i + 1].e - keys[i].e);
-            c[0] = keys[i].r + (keys[i + 1].r - keys[i].r) * t;
-            c[1] = keys[i].g + (keys[i + 1].g - keys[i].g) * t;
-            c[2] = keys[i].b + (keys[i + 1].b - keys[i].b) * t;
-            return;
-        }
-    }
-    c[0] = keys[5].r; c[1] = keys[5].g; c[2] = keys[5].b;
+float clamp01(float v) { return std::max(0.0f, std::min(1.0f, v)); }
+
+void mix3(const float a[3], const float b[3], float t, float out[3]) {
+    for (int i = 0; i < 3; ++i) out[i] = a[i] + (b[i] - a[i]) * t;
+}
+
+// Shadow matrix for a directional light onto the plane y = h: every point is
+// moved along the light direction L until it meets the plane,
+// P' = P - L (P.y - h) / L.y. Column-major for glMultMatrixf.
+void shadowMatrix(float m[16], const float L[3], float h) {
+    const float plane[4] = { 0.0f, 1.0f, 0.0f, -h };
+    const float light[4] = { L[0], L[1], L[2], 0.0f };
+    const float dot = L[1]; // plane . light
+    for (int col = 0; col < 4; ++col)
+        for (int row = 0; row < 4; ++row)
+            m[col * 4 + row] = (row == col ? dot : 0.0f) - light[row] * plane[col];
 }
 
 // Soft elliptical puff (cloud, glow) facing the centre of the sky dome.
@@ -160,9 +183,60 @@ void puff(const float centre[3], const float right[3], const float up[3], float 
 } // namespace
 
 Garden::Garden()
-    : grassTex(0), paveTex(0), stoneTex(0), quadric(nullptr), time(0.0f), seed(12345u), sunActive(false) {
-    for (bool& b : savedLights) b = false;
+    : grassTex(0), paveTex(0), stoneTex(0), quadric(nullptr), time(0.0f), seed(12345u), target(DAY),
+      phase(0.0f), sunDepth(0) {
     buildCollision();
+    updateEnvironment();
+}
+
+const char* Garden::timeName(TimeOfDay t) {
+    static const char* names[TIME_COUNT] = { "DAY", "SUNSET", "NIGHT" };
+    return names[t];
+}
+
+// Blend the two presets either side of the current phase.
+void Garden::updateEnvironment() {
+    const int i = phase < 1.0f ? 0 : 1;
+    const float t = phase - i;
+    const Preset& a = PRESETS[i];
+    const Preset& b = PRESETS[i + 1];
+    mix3(a.sunDir, b.sunDir, t, env.sunDir);
+    const float len = std::sqrt(env.sunDir[0] * env.sunDir[0] + env.sunDir[1] * env.sunDir[1] +
+                                env.sunDir[2] * env.sunDir[2]);
+    for (float& v : env.sunDir) v /= len;
+    mix3(a.sunColour, b.sunColour, t, env.sunColour);
+    mix3(a.ambient, b.ambient, t, env.ambient);
+    mix3(a.haze, b.haze, t, env.haze);
+    mix3(a.zenith, b.zenith, t, env.zenith);
+    mix3(a.glow, b.glow, t, env.glow);
+    mix3(a.cloud, b.cloud, t, env.cloud);
+    mix3(a.discColour, b.discColour, t, env.discColour);
+    mix3(a.haloColour, b.haloColour, t, env.haloColour);
+    auto mix = [t](float p, float q) { return p + (q - p) * t; };
+    env.discSize = mix(a.discSize, b.discSize);
+    env.haloSize = mix(a.haloSize, b.haloSize);
+    env.haloAlpha = mix(a.haloAlpha, b.haloAlpha);
+    env.cloudAlpha = mix(a.cloudAlpha, b.cloudAlpha);
+    env.starAlpha = mix(a.starAlpha, b.starAlpha);
+    env.lampLevel = mix(a.lampLevel, b.lampLevel);
+    env.shadowStrength = mix(a.shadowStrength, b.shadowStrength);
+    env.fogEnd = mix(a.fogEnd, b.fogEnd);
+}
+
+// Sky colour in a direction: haze at the horizon fading to the zenith colour,
+// plus a glow round the sun (strongest low down, which makes the sunset).
+void Garden::skyColour(const float dir[3], float c[3]) const {
+    const float elevation = dir[1];
+    if (elevation >= 0.0f) {
+        mix3(env.haze, env.zenith, std::sqrt(elevation), c);
+    } else {
+        const float ground[3] = { env.haze[0] * 0.75f, env.haze[1] * 0.78f, env.haze[2] * 0.72f };
+        mix3(env.haze, ground, std::min(1.0f, -elevation * 3.0f), c);
+    }
+    const float g = std::max(0.0f, dir[0] * env.sunDir[0] + dir[1] * env.sunDir[1] + dir[2] * env.sunDir[2]);
+    const float g2 = g * g, g8 = g2 * g2 * g2 * g2;
+    const float amount = (0.9f * g8 + 0.3f * g2) * (1.0f - 0.6f * std::max(0.0f, elevation));
+    for (int i = 0; i < 3; ++i) c[i] = clamp01(c[i] + env.glow[i] * amount);
 }
 
 float Garden::random() {
@@ -230,14 +304,24 @@ void Garden::init() {
     gluQuadricNormals(q, GLU_SMOOTH);
     quadric = q;
 
-    // Sunlight: a directional light (w = 0), switched on only for outdoor things
-    const GLfloat diffuse[] = { 1.0f, 0.95f, 0.85f, 1.0f };
-    const GLfloat ambient[] = { 0.30f, 0.32f, 0.36f, 1.0f };
-    const GLfloat specular[] = { 0.7f, 0.7f, 0.65f, 1.0f };
-    glLightfv(GL_LIGHT7, GL_DIFFUSE, diffuse);
-    glLightfv(GL_LIGHT7, GL_AMBIENT, ambient);
-    glLightfv(GL_LIGHT7, GL_SPECULAR, specular);
-    glDisable(GL_LIGHT7);
+    glDisable(GL_LIGHT7); // the sun: set up afresh by each beginSunlight
+
+    // Stars: random directions above the horizon, a few much brighter
+    for (int i = 0; i < 420; ++i) {
+        const float az = random() * 2.0f * PI_F, el = std::asin(0.06f + 0.94f * random());
+        const float b = random();
+        stars.push_back({ std::cos(el) * std::cos(az), std::sin(el), std::cos(el) * std::sin(az),
+                          0.35f + 0.65f * b * b * b });
+    }
+    // Fireflies: a home position each, near the hedges and trees
+    for (int i = 0; i < 46; ++i) {
+        const float side = random();
+        float x, z;
+        if (side < 0.3f)      { x = -12.8f + random() * 1.5f; z = -43.0f + random() * 22.0f; }
+        else if (side < 0.6f) { x = 11.3f + random() * 1.5f;  z = -43.0f + random() * 22.0f; }
+        else                  { x = -12.0f + random() * 24.0f; z = -42.8f + random() * 3.0f; }
+        fireflies.insert(fireflies.end(), { x, 0.4f + random() * 1.6f, z, random() * 6.28f });
+    }
 
     // Fountain drops, spread along their paths so the jet starts full
     drops.resize(DROPS);
@@ -272,26 +356,110 @@ void Garden::update(float deltaTime) {
         d.z += d.vz * deltaTime;
         if (d.y < WATER_Y) spawn(d);
     }
+    // Move the time of day towards the one asked for (about 2 s per step)
+    const float goal = (float)target;
+    if (phase != goal) {
+        const float stepSize = 0.55f * deltaTime;
+        phase = std::fabs(goal - phase) <= stepSize ? goal : phase + (goal > phase ? stepSize : -stepSize);
+        updateEnvironment();
+    }
 }
 
+// The gallery lights (0-6) are saved with all their settings, then lights 0-3
+// become the four garden lamps (point lights, fading in towards night) and
+// light 7 the sun or moon (a directional light, w = 0).
 void Garden::beginSunlight() const {
-    sunActive = glIsEnabled(GL_LIGHTING) == GL_TRUE;
-    if (!sunActive) return;
-    for (int i = 0; i < 7; ++i) {
-        savedLights[i] = glIsEnabled(GL_LIGHT0 + i) == GL_TRUE;
-        glDisable(GL_LIGHT0 + i);
-    }
-    const GLfloat position[] = { SUN[0], SUN[1], SUN[2], 0.0f };
-    glLightfv(GL_LIGHT7, GL_POSITION, position); // follows the current view matrix
+    glPushAttrib(GL_LIGHTING_BIT);
+    ++sunDepth;
+    if (!glIsEnabled(GL_LIGHTING)) return;
+    for (int i = 0; i < 7; ++i) glDisable(GL_LIGHT0 + i);
+
+    const GLfloat black[] = { 0.0f, 0.0f, 0.0f, 1.0f };
+    const GLfloat sunPos[] = { env.sunDir[0], env.sunDir[1], env.sunDir[2], 0.0f };
+    const GLfloat sunDiffuse[] = { env.sunColour[0], env.sunColour[1], env.sunColour[2], 1.0f };
+    const GLfloat sunSpecular[] = { env.sunColour[0] * 0.7f, env.sunColour[1] * 0.7f, env.sunColour[2] * 0.7f, 1.0f };
+    const GLfloat sunAmbient[] = { env.ambient[0], env.ambient[1], env.ambient[2], 1.0f };
+    glLightfv(GL_LIGHT7, GL_DIFFUSE, sunDiffuse);
+    glLightfv(GL_LIGHT7, GL_SPECULAR, sunSpecular);
+    glLightfv(GL_LIGHT7, GL_AMBIENT, sunAmbient);
+    glLightfv(GL_LIGHT7, GL_POSITION, sunPos); // follows the current view matrix
     glEnable(GL_LIGHT7);
+    // The scene-wide ambient light (0.22 in the galleries) fades out at night
+    const float a = 0.22f * (1.0f - 0.8f * env.starAlpha);
+    const GLfloat globalAmbient[] = { a, a, a * (1.0f + 0.4f * env.starAlpha), 1.0f };
+    glLightModelfv(GL_LIGHT_MODEL_AMBIENT, globalAmbient);
+
+    if (env.lampLevel < 0.02f) return;
+    const float k = env.lampLevel * 1.3f;
+    const GLfloat lampDiffuse[] = { 1.0f * k, 0.78f * k, 0.48f * k, 1.0f };
+    for (int i = 0; i < 4; ++i) {
+        const GLenum light = GL_LIGHT0 + i;
+        const GLfloat position[] = { LAMPS[i][0], 2.75f, LAMPS[i][1], 1.0f };
+        glLightfv(light, GL_POSITION, position);
+        glLightfv(light, GL_DIFFUSE, lampDiffuse);
+        glLightfv(light, GL_SPECULAR, lampDiffuse);
+        glLightfv(light, GL_AMBIENT, black);
+        glLightf(light, GL_SPOT_CUTOFF, 180.0f); // shine all round
+        glLightf(light, GL_SPOT_EXPONENT, 0.0f);
+        glLightf(light, GL_CONSTANT_ATTENUATION, 1.0f);
+        glLightf(light, GL_LINEAR_ATTENUATION, 0.0f);
+        glLightf(light, GL_QUADRATIC_ATTENUATION, 0.10f);
+        glEnable(light);
+    }
 }
 
 void Garden::endSunlight() const {
-    if (!sunActive) return;
-    glDisable(GL_LIGHT7);
-    for (int i = 0; i < 7; ++i)
-        if (savedLights[i]) glEnable(GL_LIGHT0 + i);
-    sunActive = false;
+    if (sunDepth == 0) return;
+    --sunDepth;
+    glPopAttrib(); // the gallery lights come back exactly as they were
+}
+
+void Garden::castShadow(const std::function<void()>& drawCaster) const {
+    float m[16];
+    shadowMatrix(m, env.sunDir, 0.02f);
+    glPushAttrib(GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT |
+                 GL_POLYGON_BIT | GL_LIGHTING_BIT | GL_CURRENT_BIT | GL_TEXTURE_BIT);
+    glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+    glDepthMask(GL_FALSE);
+    glDisable(GL_LIGHTING);
+    glDisable(GL_TEXTURE_2D);
+    glDisable(GL_CULL_FACE); // flattening can turn polygons round
+    glEnable(GL_POLYGON_OFFSET_FILL);
+    glPolygonOffset(-3.0f, -3.0f);
+    // Only on visible garden ground; set the shadow bit there
+    glEnable(GL_STENCIL_TEST);
+    glStencilFunc(GL_EQUAL, GROUND_BIT | SHADOW_BIT, GROUND_BIT);
+    glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE);
+    glStencilMask(SHADOW_BIT);
+    glPushMatrix();
+    glMultMatrixf(m); // squash onto the ground along the light
+    drawCaster();
+    glPopMatrix();
+    glPopAttrib();
+}
+
+void Garden::drawShadows() const {
+    glPushAttrib(GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT |
+                 GL_POLYGON_BIT | GL_CURRENT_BIT);
+    glDisable(GL_LIGHTING);
+    glDisable(GL_TEXTURE_2D);
+    glDisable(GL_CULL_FACE);
+    glDisable(GL_FOG);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glDepthMask(GL_FALSE);
+    glEnable(GL_POLYGON_OFFSET_FILL); // depth-tested, so nothing standing in front is darkened
+    glPolygonOffset(-3.0f, -3.0f);
+    glEnable(GL_STENCIL_TEST);
+    glStencilFunc(GL_EQUAL, SHADOW_BIT, SHADOW_BIT);
+    glStencilOp(GL_KEEP, GL_KEEP, GL_ZERO); // each pixel darkened once only
+    glStencilMask(SHADOW_BIT);
+    glColor4f(0.02f, 0.02f, 0.06f, env.shadowStrength);
+    glBegin(GL_QUADS);
+    glVertex3f(-70.0f, 0.02f, -120.0f); glVertex3f(-70.0f, 0.02f, -20.0f);
+    glVertex3f(70.0f, 0.02f, -20.0f);   glVertex3f(70.0f, 0.02f, -120.0f);
+    glEnd();
+    glPopAttrib();
 }
 
 void Garden::blobShadow(float x, float z, float radius, float strength) {
@@ -328,28 +496,55 @@ void Garden::drawSky(const Vector3& eye) const {
     glPushMatrix();
     glTranslatef(eye.x, eye.y, eye.z); // the sky moves with the viewer: it is "at infinity"
 
-    // Dome, coloured by elevation
+    // Dome: a colour for every vertex from its direction (Gouraud-blended between)
     const float R = 60.0f;
-    for (int e = -90; e < 90; e += 6) {
-        float c0[3], c1[3];
-        skyColour((float)e, c0);
-        skyColour((float)(e + 6), c1);
-        const float a0 = e * PI_F / 180.0f, a1 = (e + 6) * PI_F / 180.0f;
+    for (int e = -90; e < 90; e += 5) {
+        const float a0 = e * PI_F / 180.0f, a1 = (e + 5) * PI_F / 180.0f;
         glBegin(GL_QUAD_STRIP);
-        for (int az = 0; az <= 360; az += 15) {
+        for (int az = 0; az <= 360; az += 10) {
             const float b = az * PI_F / 180.0f;
-            glColor3fv(c1);
-            glVertex3f(R * std::cos(a1) * std::cos(b), R * std::sin(a1), R * std::cos(a1) * std::sin(b));
-            glColor3fv(c0);
-            glVertex3f(R * std::cos(a0) * std::cos(b), R * std::sin(a0), R * std::cos(a0) * std::sin(b));
+            for (float a : { a1, a0 }) {
+                const float dir[3] = { std::cos(a) * std::cos(b), std::sin(a), std::cos(a) * std::sin(b) };
+                float c[3];
+                skyColour(dir, c);
+                glColor3fv(c);
+                glVertex3f(R * dir[0], R * dir[1], R * dir[2]);
+            }
         }
         glEnd();
     }
 
-    // Two rings of distant hills; the far ring is bluer (aerial perspective)
+    glEnable(GL_BLEND);
+    // Stars, twinkling, fading in as the sky darkens
+    if (env.starAlpha > 0.01f) {
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+        glEnable(GL_POINT_SMOOTH);
+        for (int pass = 0; pass < 2; ++pass) { // faint ones small, bright ones bigger
+            glPointSize(pass == 0 ? 1.5f : 2.6f);
+            glBegin(GL_POINTS);
+            for (size_t i = 0; i < stars.size(); ++i) {
+                const Star& s = stars[i];
+                if ((s.brightness > 0.7f) != (pass == 1)) continue;
+                const float twinkle = 0.75f + 0.25f * std::sin(time * (2.0f + (i % 5)) + i);
+                glColor4f(0.85f, 0.9f, 1.0f, env.starAlpha * s.brightness * twinkle);
+                glVertex3f(s.x * 58.0f, s.y * 58.0f, s.z * 58.0f);
+            }
+            glEnd();
+        }
+        glDisable(GL_POINT_SMOOTH);
+    }
+
+    // Two rings of distant hills; the far ring is bluer (aerial perspective).
+    // Their colour is scaled by the light of the time of day.
+    const float light[3] = { std::min(1.0f, env.ambient[0] * 1.2f + env.sunColour[0] * 0.75f),
+                             std::min(1.0f, env.ambient[1] * 1.2f + env.sunColour[1] * 0.75f),
+                             std::min(1.0f, env.ambient[2] * 1.2f + env.sunColour[2] * 0.75f) };
     for (int ring = 0; ring < 2; ++ring) {
         const float r = ring == 0 ? 56.0f : 50.0f;
-        const float top[3] = { ring == 0 ? 0.55f : 0.40f, ring == 0 ? 0.64f : 0.54f, ring == 0 ? 0.68f : 0.45f };
+        const float base[3] = { ring == 0 ? 0.55f : 0.40f, ring == 0 ? 0.64f : 0.54f, ring == 0 ? 0.68f : 0.45f };
+        float top[3];
+        mix3(env.haze, base, 0.35f + 0.65f * light[1], top);
+        for (int i = 0; i < 3; ++i) top[i] *= 0.1f + 0.9f * light[i] * light[i];
         glBegin(GL_QUAD_STRIP);
         for (int az = 0; az <= 360; az += 4) {
             const float b = az * PI_F / 180.0f;
@@ -357,31 +552,29 @@ void Garden::drawSky(const Vector3& eye) const {
                             1.4f * std::sin(7.0f * b + 1.0f + ring * 2.0f) + 0.7f * std::sin(13.0f * b + 2.0f);
             glColor3fv(top);
             glVertex3f(r * std::cos(b), h - eye.y, r * std::sin(b));
-            glColor3f(HAZE[0], HAZE[1], HAZE[2]);
+            glColor3fv(env.haze);
             glVertex3f(r * std::cos(b), -eye.y - 3.0f, r * std::sin(b));
         }
         glEnd();
     }
 
-    // Sun: additive glow, then a bright disc
-    const float len = std::sqrt(SUN[0] * SUN[0] + SUN[1] * SUN[1] + SUN[2] * SUN[2]);
-    const float s[3] = { SUN[0] / len, SUN[1] / len, SUN[2] / len };
+    // Sun or moon: additive halo, then the disc. Drawn after the hills so a
+    // low sunset sun glows over them.
+    const float* s = env.sunDir;
     const float centre[3] = { s[0] * 57.0f, s[1] * 57.0f, s[2] * 57.0f };
     float right[3] = { -s[2], 0.0f, s[0] };
     const float rl = std::sqrt(right[0] * right[0] + right[2] * right[2]);
     right[0] /= rl; right[2] /= rl;
     const float up[3] = { right[1] * s[2] - right[2] * s[1], right[2] * s[0] - right[0] * s[2],
                           right[0] * s[1] - right[1] * s[0] };
-    glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE);
-    const float warm[3] = { 1.0f, 0.88f, 0.65f }, white[3] = { 1.0f, 1.0f, 0.93f };
-    puff(centre, right, up, 11.0f, 11.0f, warm, 0.45f);
+    puff(centre, right, up, env.haloSize, env.haloSize, env.haloColour, env.haloAlpha);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-    puff(centre, right, up, 2.4f, 2.4f, white, 1.0f);
-    puff(centre, right, up, 1.6f, 1.6f, white, 1.0f);
+    puff(centre, right, up, env.discSize, env.discSize, env.discColour, 1.0f);
+    puff(centre, right, up, env.discSize * 0.66f, env.discSize * 0.66f, env.discColour, 1.0f);
 
-    // Clouds drifting slowly round the sky
-    const float cloud[3] = { 0.98f, 0.98f, 1.0f };
+    // Clouds drifting slowly round the sky, lit by the time of day
+    const float* cloud = env.cloud;
     for (int i = 0; i < 9; ++i) {
         const float az = (i * 40.0f + 17.0f + time * 0.4f) * PI_F / 180.0f;
         const float el = (13.0f + (i * 37) % 20) * PI_F / 180.0f;
@@ -392,7 +585,7 @@ void Garden::drawSky(const Vector3& eye) const {
             const float offset = (j - 1) * 3.6f, rise = (j == 1) ? 1.0f : 0.0f;
             const float c[3] = { dir[0] * 55.0f + side[0] * offset, dir[1] * 55.0f + rise,
                                  dir[2] * 55.0f + side[2] * offset };
-            puff(c, side, lift, j == 1 ? 6.0f : 4.6f, j == 1 ? 2.3f : 1.7f, cloud, 0.75f);
+            puff(c, side, lift, j == 1 ? 6.0f : 4.6f, j == 1 ? 2.3f : 1.7f, cloud, env.cloudAlpha);
         }
     }
 
@@ -402,6 +595,14 @@ void Garden::drawSky(const Vector3& eye) const {
 
 // ----- ground, hedges, building facade ------------------------------------------
 void Garden::drawGround() const {
+    // Mark the visible ground in the stencil buffer: shadows may fall only there
+    glStencilMask(0xFF);
+    glClear(GL_STENCIL_BUFFER_BIT); // the floor reflections are already finished
+    glEnable(GL_STENCIL_TEST);
+    glStencilFunc(GL_ALWAYS, GROUND_BIT, GROUND_BIT);
+    glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE);
+    glStencilMask(GROUND_BIT);
+
     glEnable(GL_TEXTURE_2D);
     glBindTexture(GL_TEXTURE_2D, grassTex);
     material(0.85f, 0.95f, 0.8f, 5.0f, 0.02f);
@@ -448,6 +649,8 @@ void Garden::drawGround() const {
     glEnd();
     glDisable(GL_POLYGON_OFFSET_FILL);
     glDisable(GL_TEXTURE_2D);
+    glStencilMask(0xFF);
+    glDisable(GL_STENCIL_TEST);
 }
 
 void Garden::drawHedges() const {
@@ -490,12 +693,23 @@ void Garden::drawFacade() const {
 }
 
 // ----- fountain ------------------------------------------------------------------
-void Garden::drawFountain() const {
+void Garden::drawFountain(bool shadowOnly) const {
     glPushMatrix();
     glTranslatef(FOUNTAIN_X, 0.0f, FOUNTAIN_Z);
 
     material(0.86f, 0.83f, 0.77f, 20.0f, 0.15f);
     cylinder(quadric, BASIN_R, BASIN_R, 0.55f, 48);                  // outer wall
+    if (shadowOnly) { // the basin's outline, pedestal and bowl are enough
+        glPushMatrix();
+        glTranslatef(0.0f, 0.55f, 0.0f);
+        disk(quadric, 0.0f, BASIN_R, 48);
+        glPopMatrix();
+        cylinder(quadric, 0.22f, 0.18f, 1.3f);
+        glTranslatef(0.0f, 1.28f, 0.0f);
+        cylinder(quadric, 0.22f, 0.95f, 0.25f, 32);
+        glPopMatrix();
+        return;
+    }
     gluQuadricOrientation((GLUquadric*)quadric, GLU_INSIDE);
     cylinder(quadric, WATER_R, WATER_R, 0.55f, 48);                  // inner wall
     gluQuadricOrientation((GLUquadric*)quadric, GLU_OUTSIDE);
@@ -549,11 +763,14 @@ void Garden::drawFountain() const {
     ripple(WATER_R, WATER_Y, 10);
     ripple(0.88f, 1.5f, 4);
 
-    // The jet: each drop drawn as a short streak along its velocity
+    // The jet: each drop drawn as a short streak along its velocity, catching
+    // the light of the sky (and the lamps at night)
+    const GLboolean lit = glIsEnabled(GL_LIGHTING);
     glDisable(GL_LIGHTING);
     glDepthMask(GL_FALSE);
     glLineWidth(1.6f);
-    glColor4f(0.82f, 0.92f, 1.0f, 0.6f);
+    const float l = 0.35f + 0.65f * std::max(env.sunColour[1], 0.6f * env.lampLevel);
+    glColor4f(0.82f * l, 0.92f * l, 1.0f * l, 0.6f);
     glBegin(GL_LINES);
     for (const Drop& d : drops) {
         glVertex3f(d.x, d.y, d.z);
@@ -562,7 +779,7 @@ void Garden::drawFountain() const {
     glEnd();
     glDepthMask(GL_TRUE);
     glDisable(GL_BLEND);
-    if (sunActive) glEnable(GL_LIGHTING);
+    if (lit) glEnable(GL_LIGHTING);
     glPopMatrix();
 
     sign(FOUNTAIN_X, 3.4f, FOUNTAIN_Z, 0.0f, "FOUNTAIN", "particle system: 700 drops under gravity");
@@ -638,7 +855,7 @@ void Garden::drawLamp(float x, float z) const {
     material(0.12f, 0.13f, 0.15f, 30.0f, 0.4f);
     cylinder(quadric, 0.09f, 0.05f, 2.6f, 12);
     glTranslatef(0.0f, 2.75f, 0.0f);
-    material(1.0f, 0.86f, 0.55f, 10.0f, 0.2f, 0.9f); // glowing globe
+    material(1.0f, 0.86f, 0.55f, 10.0f, 0.2f, 0.3f + 0.9f * env.lampLevel); // globe, brighter at night
     glutSolidSphere(0.17, 16, 12);
     material(0.12f, 0.13f, 0.15f, 30.0f, 0.4f);
     glTranslatef(0.0f, 0.17f, 0.0f);
@@ -648,7 +865,7 @@ void Garden::drawLamp(float x, float z) const {
 }
 
 // ----- orrery: a model solar system built from nested transforms -------------------
-void Garden::drawOrrery() const {
+void Garden::drawOrrery(bool shadowOnly) const {
     glPushMatrix();
     glTranslatef(ORRERY_X, 0.0f, ORRERY_Z);
     material(0.82f, 0.82f, 0.85f, 25.0f, 0.3f);
@@ -704,7 +921,75 @@ void Garden::drawOrrery() const {
     }
     glPopMatrix();
 
-    sign(ORRERY_X, 3.0f, ORRERY_Z, 0.0f, "ORRERY", "object hierarchy: sun > planet > moon");
+    if (!shadowOnly) sign(ORRERY_X, 3.0f, ORRERY_Z, 0.0f, "ORRERY", "object hierarchy: sun > planet > moon");
+}
+
+// ----- shadow casters and night lights -------------------------------------------------
+void Garden::drawCasters() const {
+    texturedBox(-14.4f, 0.0f, -44.4f, -13.6f, 2.2f, -20.04f, 0.8f);
+    texturedBox(13.6f, 0.0f, -44.4f, 14.4f, 2.2f, -20.04f, 0.8f);
+    texturedBox(-13.6f, 0.0f, -44.4f, 13.6f, 2.2f, -43.6f, 0.8f);
+    drawFountain(true);
+    for (int i = 0; i < (int)(sizeof(TREES) / sizeof(TREES[0])); ++i)
+        drawTree(TREES[i].x, TREES[i].z, TREES[i].kind, i * 1.7f);
+    for (const Bench& b : BENCHES) drawBench(b.x, b.z, b.rotY);
+    for (const auto& l : LAMPS) drawLamp(l[0], l[1]);
+    drawOrrery(true);
+}
+
+// Additive light: a warm pool on the ground under each lamp and a halo round
+// its globe, plus fireflies by the hedges. All fade in towards night.
+void Garden::drawNightLights() const {
+    if (env.lampLevel < 0.02f) return;
+    glPushAttrib(GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_CURRENT_BIT |
+                 GL_POLYGON_BIT | GL_POINT_BIT);
+    glDisable(GL_LIGHTING);
+    glDisable(GL_TEXTURE_2D);
+    glDisable(GL_CULL_FACE);
+    glDisable(GL_FOG);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+    glDepthMask(GL_FALSE);
+
+    const float k = env.lampLevel;
+    glEnable(GL_POLYGON_OFFSET_FILL);
+    glPolygonOffset(-4.0f, -4.0f);
+    for (const auto& l : LAMPS) {
+        glBegin(GL_TRIANGLE_FAN);
+        glColor4f(1.0f, 0.72f, 0.40f, 0.42f * k);
+        glVertex3f(l[0], 0.03f, l[1]);
+        glColor4f(1.0f, 0.72f, 0.40f, 0.0f);
+        for (int i = 0; i <= 32; ++i) {
+            const float a = i * 2.0f * PI_F / 32.0f;
+            glVertex3f(l[0] + std::cos(a) * 3.6f, 0.03f, l[1] + std::sin(a) * 3.6f);
+        }
+        glEnd();
+    }
+    glDisable(GL_POLYGON_OFFSET_FILL);
+
+    // Halos face the camera: its right and up axes are rows of the view matrix
+    GLfloat m[16];
+    glGetFloatv(GL_MODELVIEW_MATRIX, m);
+    const float right[3] = { m[0], m[4], m[8] }, up[3] = { m[1], m[5], m[9] };
+    const float warm[3] = { 1.0f, 0.78f, 0.45f };
+    for (const auto& l : LAMPS) {
+        const float c[3] = { l[0], 2.75f, l[1] };
+        puff(c, right, up, 1.1f, 1.1f, warm, 0.55f * k);
+    }
+
+    // Fireflies drift round their home positions and blink
+    glEnable(GL_POINT_SMOOTH);
+    glPointSize(3.5f);
+    glBegin(GL_POINTS);
+    for (size_t i = 0; i + 3 < fireflies.size(); i += 4) {
+        const float p = fireflies[i + 3], t = time * 0.5f;
+        const float blink = std::max(0.0f, std::sin(time * 1.7f + p * 3.0f));
+        glColor4f(0.75f, 1.0f, 0.35f, k * blink);
+        glVertex3f(fireflies[i] + 0.8f * std::sin(t + p), fireflies[i + 1] + 0.3f * std::sin(t * 1.9f + p * 2.0f),
+                   fireflies[i + 2] + 0.8f * std::cos(t * 0.8f + p));
+    }
+    glEnd();
+    glPopAttrib();
 }
 
 // ----- everything outdoors -----------------------------------------------------------
@@ -715,11 +1000,12 @@ void Garden::draw() const {
     beginSunlight();
 
     // Distance fog in the same colour as the horizon haze
+    const GLfloat fog[4] = { env.haze[0], env.haze[1], env.haze[2], 1.0f };
     glEnable(GL_FOG);
     glFogi(GL_FOG_MODE, GL_LINEAR);
-    glFogfv(GL_FOG_COLOR, HAZE);
+    glFogfv(GL_FOG_COLOR, fog);
     glFogf(GL_FOG_START, 22.0f);
-    glFogf(GL_FOG_END, 95.0f);
+    glFogf(GL_FOG_END, env.fogEnd);
 
     drawGround();
     drawHedges();
@@ -733,9 +1019,9 @@ void Garden::draw() const {
 
     glDisable(GL_FOG);
     endSunlight();
-    for (const Tree& t : TREES) blobShadow(t.x + 0.4f, t.z + 0.3f, 1.5f, 0.3f);
-    for (const auto& l : LAMPS) blobShadow(l[0], l[1], 0.4f, 0.3f);
-    blobShadow(ORRERY_X, ORRERY_Z, 1.2f, 0.3f);
+    castShadow([this] { drawCasters(); }); // darkened later, with the robot's and the visitor's
+    for (const Tree& t : TREES) blobShadow(t.x, t.z, 1.0f, 0.43f * env.shadowStrength); // soft contact shade under the crown
+    drawNightLights();
 
     // Sign over the inside of the garden door
     glDisable(GL_LIGHTING);
