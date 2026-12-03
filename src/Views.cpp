@@ -157,8 +157,8 @@ void drawWallTops(const std::vector<BoundingBox>& walls) {
 
 void drawMinimap(int width, int height, const std::vector<BoundingBox>& walls,
                  const Vector3& visitor, const Vector3& forward, const Vector3& guide) {
-    // World window: the building and garden, x -21..21 and z -45..20.
-    const float worldW = 42.0f, worldH = 65.0f;
+    // World window: the building and garden, x -23..23 and z -45..20.
+    const float worldW = 46.0f, worldH = 65.0f;
     const int mapW = std::max(130, width / 7);
     const int mapH = (int)(mapW * worldH / worldW);
     const int left = width - mapW - 16, bottom = height - mapH - 16;
@@ -169,7 +169,7 @@ void drawMinimap(int width, int height, const std::vector<BoundingBox>& walls,
     glMatrixMode(GL_PROJECTION);
     glPushMatrix();
     glLoadIdentity();
-    gluOrtho2D(-21.0, 21.0, 20.0, -45.0); // z grows downwards on the map
+    gluOrtho2D(-23.0, 23.0, 20.0, -45.0); // z grows downwards on the map
     glMatrixMode(GL_MODELVIEW);
     glPushMatrix();
     glLoadIdentity();
@@ -182,7 +182,7 @@ void drawMinimap(int width, int height, const std::vector<BoundingBox>& walls,
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 
     glColor4f(0.04f, 0.05f, 0.08f, 0.82f);
-    glRectf(-21.0f, -45.0f, 21.0f, 20.0f);
+    glRectf(-23.0f, -45.0f, 23.0f, 20.0f);
     glColor4f(0.88f, 0.84f, 0.72f, 1.0f);
     for (const BoundingBox& w : walls) {
         // Collision boxes are padded to 1 m thick; draw them slimmer.
@@ -210,7 +210,7 @@ void drawMinimap(int width, int height, const std::vector<BoundingBox>& walls,
     glColor3f(0.95f, 0.76f, 0.32f);
     glLineWidth(1.5f);
     glBegin(GL_LINE_LOOP);
-    glVertex2f(-20.9f, -44.9f); glVertex2f(20.9f, -44.9f); glVertex2f(20.9f, 19.9f); glVertex2f(-20.9f, 19.9f);
+    glVertex2f(-22.9f, -44.9f); glVertex2f(22.9f, -44.9f); glVertex2f(22.9f, 19.9f); glVertex2f(-22.9f, 19.9f);
     glEnd();
 
     glMatrixMode(GL_PROJECTION);

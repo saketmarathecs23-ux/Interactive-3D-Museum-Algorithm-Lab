@@ -48,6 +48,7 @@ void beginFlat() {
 } // namespace
 
 AlgoRoom::AlgoRoom() : exhibits(createExhibits()), active(-1) {
+    for (auto& e : createLab2Exhibits()) exhibits.push_back(std::move(e));
     // Room spans x -10..10, z 5..19. Visitors enter facing +z, so +x is on their
     // left: the exhibits read left to right in syllabus order.
     stations = {
@@ -57,7 +58,16 @@ AlgoRoom::AlgoRoom() : exhibits(createExhibits()), active(-1) {
         {  0.0f,  18.96f, 180.0f },
         { -6.5f,  18.96f, 180.0f },
         { -9.96f, 15.2f,  90.0f }, // right-hand wall
-        { -9.96f,  8.8f,  90.0f }
+        { -9.96f,  8.8f,  90.0f },
+        // 3-D and VR Lab (x 10..22, z 5..19), entered from the Classical gallery:
+        // the same order, starting on the visitor's left
+        { 21.96f,  8.8f, -90.0f }, // Unit I: indexed colour
+        { 21.96f, 15.2f, -90.0f }, // Unit II: input modes
+        { 18.8f,  18.96f, 180.0f }, // Unit II: VR input devices
+        { 13.2f,  18.96f, 180.0f }, // Unit IV: 3-D clipping
+        { 10.04f, 15.2f,  90.0f }, // Unit IV: scan-line and area subdivision
+        { 10.04f,  8.8f,  90.0f }, // Unit IV: BSP tree and octree
+        { 19.25f,  5.04f,  0.0f }  // Unit V: haptic texture, by the door
     };
 }
 
@@ -65,10 +75,11 @@ void AlgoRoom::update(float deltaTime) {
     for (auto& e : exhibits) e->update(deltaTime);
 }
 
-void AlgoRoom::drawScreens() const {
+void AlgoRoom::drawScreens(bool lab, bool lab2) const {
     beginFlat();
     for (size_t i = 0; i < stations.size() && i < exhibits.size(); ++i) {
         const Station& s = stations[i];
+        if (!(s.x < 10.0f ? lab : lab2)) continue;
         glPushMatrix();
         glTranslatef(s.x, SCREEN_Y, s.z);
         glRotatef(s.rotY, 0.0f, 1.0f, 0.0f); // local +z now points into the room
@@ -87,19 +98,22 @@ void AlgoRoom::drawScreens() const {
         exhibits[i]->draw();
         glPopMatrix();
     }
-    drawSign();
+    drawSigns();
     glPopAttrib();
 }
 
-void AlgoRoom::drawSign() const {
-    // Above the doorway, readable from the main hall.
-    glPushMatrix();
-    glTranslatef(0.0f, 3.35f, 4.97f);
-    glRotatef(180.0f, 0.0f, 1.0f, 0.0f);
+void AlgoRoom::drawSigns() const {
+    // Above each lab's doorway, readable from the room outside.
+    const struct { float x; const char* name; } signs[2] = { { 0.0f, "ALGORITHM LAB" }, { 14.5f, "3-D AND VR LAB" } };
     glColor3f(0.20f, 0.14f, 0.07f);
     glLineWidth(2.5f);
-    strokeCentred(0.0f, 0.0f, 0.28f, "ALGORITHM LAB");
-    glPopMatrix();
+    for (const auto& s : signs) {
+        glPushMatrix();
+        glTranslatef(s.x, 3.35f, 4.97f);
+        glRotatef(180.0f, 0.0f, 1.0f, 0.0f);
+        strokeCentred(0.0f, 0.0f, 0.28f, s.name);
+        glPopMatrix();
+    }
 }
 
 int AlgoRoom::pickStation(const Vector3& eye, const Vector3& dir, float range) const {
@@ -108,6 +122,7 @@ int AlgoRoom::pickStation(const Vector3& eye, const Vector3& dir, float range) c
     float nearest = range;
     for (size_t i = 0; i < stations.size(); ++i) {
         const Station& s = stations[i];
+        if ((eye.x < 10.0f) != (s.x < 10.0f)) continue; // the other lab, behind a wall
         float t;
         if (rayHitsPanel(eye, dir, {s.x, SCREEN_Y, s.z}, s.rotY, SCREEN_W, SCREEN_H, t) && t <= nearest) {
             nearest = t;
@@ -159,6 +174,7 @@ void AlgoRoom::keyPressed(unsigned char key) {
     if (key == ' ') exhibits[active]->togglePause();
     else if (key == 'n' || key == 'N') exhibits[active]->stepOnce();
     else if (key == 'r' || key == 'R') exhibits[active]->restart();
+    else exhibits[active]->key(key);
 }
 
 void AlgoRoom::specialPressed(int key) {
@@ -169,11 +185,26 @@ void AlgoRoom::specialPressed(int key) {
     else if (key == GLUT_KEY_DOWN) exhibits[active]->adjust(-1);
 }
 
-void AlgoRoom::mouseClicked(int x, int y, int width, int height) {
-    if (!isOpen() || width <= 0 || height <= 0) return;
+bool AlgoRoom::toCanvas(int x, int y, int width, int height, float& cx, float& cy) const {
+    if (!isOpen() || width <= 0 || height <= 0) return false;
     // Window pixels (y down) -> canvas units (y up): a window-to-viewport mapping in reverse.
     const View v = overlayView(width, height);
-    const float cx = v.left + (float)x / width * (v.right - v.left);
-    const float cy = v.top - (float)y / height * (v.top - v.bottom);
-    exhibits[active]->click(cx, cy);
+    cx = v.left + (float)x / width * (v.right - v.left);
+    cy = v.top - (float)y / height * (v.top - v.bottom);
+    return true;
+}
+
+void AlgoRoom::mouseClicked(int x, int y, int width, int height) {
+    float cx, cy;
+    if (toCanvas(x, y, width, height, cx, cy)) exhibits[active]->click(cx, cy);
+}
+
+void AlgoRoom::mouseMoved(int x, int y, int width, int height, bool buttonDown) {
+    float cx, cy;
+    if (toCanvas(x, y, width, height, cx, cy)) exhibits[active]->motion(cx, cy, buttonDown);
+}
+
+void AlgoRoom::mouseReleased(int x, int y, int width, int height) {
+    float cx, cy;
+    if (toCanvas(x, y, width, height, cx, cy)) exhibits[active]->release(cx, cy);
 }

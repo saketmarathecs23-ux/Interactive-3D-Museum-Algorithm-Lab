@@ -4,14 +4,22 @@
 Menus createMenus(void (*handler)(int command)) {
     // Submenus must exist before the menu that contains them.
     const char* rooms[] = { "Main Hall", "Modern Art", "Classical Art", "Sculpture",
-                            "Impressionist", "Renaissance", "Algorithm Lab", "Sculpture Garden" };
+                            "Impressionist", "Renaissance", "Algorithm Lab", "Sculpture Garden",
+                            "3-D and VR Lab" };
     const int goTo = glutCreateMenu(handler);
-    for (int i = 0; i < 8; ++i) glutAddMenuEntry(rooms[i], CMD_GOTO + i);
+    for (int i = 0; i < 9; ++i) glutAddMenuEntry(rooms[i], CMD_GOTO + i);
 
     const char* exhibits[] = { "Line drawing", "Mid-point circle", "Area filling", "Line clipping",
                                "Polygon clipping", "2-D transformations", "Window to viewport" };
-    const int open = glutCreateMenu(handler);
+    const int openLab = glutCreateMenu(handler);
     for (int i = 0; i < 7; ++i) glutAddMenuEntry(exhibits[i], CMD_EXHIBIT + i);
+    const char* exhibits2[] = { "Indexed colour", "Input modes", "VR input: tracker, gestures", "3-D clipping",
+                                "Scan-line, area subdivision", "BSP tree, octree", "Haptic texture" };
+    const int openLab2 = glutCreateMenu(handler);
+    for (int i = 0; i < 7; ++i) glutAddMenuEntry(exhibits2[i], CMD_EXHIBIT + 7 + i);
+    const int open = glutCreateMenu(handler);
+    glutAddSubMenu("Algorithm Lab", openLab);
+    glutAddSubMenu("3-D and VR Lab", openLab2);
 
     const int floor = glutCreateMenu(handler);
     glutAddMenuEntry("Polished marble", CMD_FLOOR_MARBLE);

@@ -20,6 +20,13 @@ public:
     virtual void cycle(int /*dir*/) {}     // Left / Right arrows
     virtual void adjust(int /*dir*/) {}    // Up / Down arrows
     virtual void click(float /*x*/, float /*y*/) {} // canvas coordinates
+    // Full-screen only: pointer movement (with or without the button held),
+    // button release and other keys. Exhibits that use them demo themselves
+    // on the wall screen until the visitor takes over.
+    virtual void motion(float /*x*/, float /*y*/, bool /*buttonDown*/) {}
+    virtual void release(float /*x*/, float /*y*/) {}
+    virtual void key(unsigned char /*k*/) {}
+    virtual void focus(bool /*fullScreen*/) {}
 
     void update(float deltaTime);
     void togglePause() { paused = !paused; }
@@ -27,6 +34,7 @@ public:
     void restart() { clock = 0.0f; paused = false; }
 
 protected:
+    virtual void tick(float /*deltaTime*/) {} // real-time simulation, runs even when paused
     virtual int stepCount() const = 0;
     virtual float stepsPerSecond() const = 0;
     int step() const; // current animation step, 0 .. stepCount()
@@ -38,5 +46,8 @@ private:
 
 // The seven Unit III exhibits, in the order they hang in the room.
 std::vector<std::unique_ptr<Exhibit> > createExhibits();
+
+// The seven exhibits of the 3-D and VR Lab (Units I, II, IV and V).
+std::vector<std::unique_ptr<Exhibit> > createLab2Exhibits();
 
 #endif // EXHIBITS_H

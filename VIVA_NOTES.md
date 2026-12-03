@@ -13,7 +13,10 @@
 7. **Garden.** *Go to*, *Sculpture Garden*: sky, fog, the fountain's particles and the orrery.
    Press `N` twice for sunset (long shadows, yours too) and night (lamps, stars, fireflies).
    Back inside, point out the reflections in the marble (`R` toggles them).
-8. **Finish.** Press `T` and let the robot start the tour.
+8. **3-D and VR Lab.** *Go to*, *3-D and VR Lab*. Show the torus being cut by the view volume.
+   Open screen 5 (scan-line, then the right arrow for area subdivision) and screen 6 (BSP: click
+   to move the eye; right arrow for the octree). On screen 3, draw a circle.
+9. **Finish.** Press `T` and let the robot start the tour.
 
 Practise with sound on, and know that `H` shows every key if you blank.
 
@@ -102,6 +105,51 @@ which is inside the sun's: rotate the planet's orbit and the moon goes with it.
 
 **How did you keep it fast?** Visibility culling: a room is drawn only if the camera is in it or has
 a clear line of sight into it. Static geometry (walls, ceiling, floor, gasket) lives in display lists.
+
+**Indexed colour?** The frame buffer holds a small index per pixel (4 bits here); a colour
+lookup table maps each index to a full RGB value. It saves memory (480 + 48 bytes against
+2880 for 40 x 24 pixels), and changing one table entry changes every pixel using it at once,
+which is how palette animation moves the sea without rewriting any pixel.
+
+**Request, sample and event modes?** Request: the program stops and waits for the trigger, then
+reads the measure; clicks while it is busy are lost. Sample: the program reads the device's
+current value whenever it wants, without waiting, and ignores the trigger. Event: the device
+puts every input in a queue and the program takes them out in its own time, so nothing is lost.
+
+**What matters in a tracker?** Update rate (30 Hz here), latency (100 ms) and jitter (noise).
+Filtering such as a moving average cuts jitter but adds lag; the exhibit shows both errors.
+The tracker is simulated from the mouse.
+
+**How are gestures recognised?** Resample the stroke to 32 evenly spaced points, scale it into a
+unit box and centre it, then take the mean distance to each stored template (and its reverse).
+The smallest distance wins; the score is 1 - distance / (half the box diagonal).
+
+**3-D Cohen-Sutherland?** Six outcode bits, one per face of the view volume (far, near, top,
+bottom, right, left). Accept if `a | b == 0`, reject if `a & b != 0`, otherwise cut against one
+face and repeat. Liang-Barsky in 3-D uses six `p u <= q` inequalities instead of four.
+
+**Scan-line method?** For each row keep the active edges; each polygon covers a span between a
+pair of them. Depth is compared only where two or more spans overlap; elsewhere the one span
+(or the background) wins with no test.
+
+**Area subdivision (Warnock)?** Classify every polygon against a square area: surrounding,
+contained, intersecting or disjoint. Decide the area if no polygon is relevant, only one is,
+or a surrounding polygon is in front of all the others; otherwise split it into four and
+repeat, down to single pixels.
+
+**BSP tree?** Pick a wall as the splitter; every other wall goes to its front or back list, and
+one that crosses its line is cut in two. Build each side the same way. To draw, at each node draw
+the side away from the eye, then the node, then the eye's side: a back-to-front order for any eye
+position from one tree.
+
+**Octree?** A cube that is all full or all empty is a leaf; a mixed one is split into eight. For a
+parallel view, visiting the children farthest-first gives back-to-front order, so the leaves can
+be painted without a depth buffer.
+
+**Haptic texture?** The probe is pressed down with force N. Its sideways force is `-N dh/dx` (the
+slope of the surface pushes it) minus friction `mu N`. A grating of period d stroked at speed v is
+felt as a vibration of v / d Hz. The force loop runs at about 1000 Hz, because touch needs much
+faster updates than sight.
 
 **The three I's and five components of VR?** Immersion, interaction, imagination. Components:
 VR engine, input and output devices, software and databases, user, task. Be honest that this is a

@@ -368,12 +368,64 @@ void Installations::drawBall() const {
     sign(BALL.x, 2.35f, BALL.z, 0.0f, "SOFT TOUCH", "aim and hold the mouse button");
 }
 
-void Installations::draw(bool allowTricks, const Vector3& viewer, bool sculptureRoom, bool lab) {
+void Installations::draw(bool allowTricks, const Vector3& viewer, bool sculptureRoom, bool lab, bool lab2) {
     if (sculptureRoom) {
         drawGasket();
         drawBall();
     }
     if (lab) drawBench(allowTricks, viewer);
+    if (lab2) drawClipVolume();
+}
+
+// 3-D clipping, live: the view volume is a box; OpenGL's six user clip planes
+// keep only the part of the moving solid inside it. The whole solid is also
+// drawn faintly, so the part that was clipped away can still be seen.
+void Installations::drawClipVolume() const {
+    const float X = 16.5f, Z = 12.5f, Y = 2.05f, H = 0.55f; // centre and half-size of the volume
+    plinth(X, Z, 2.2f, 2.2f);
+
+    glPushMatrix();
+    glTranslatef(X, Y, Z);
+    // Plane (a, b, c, d) keeps points with a x + b y + c z + d >= 0, in these local axes
+    const GLdouble planes[6][4] = { { 1, 0, 0, H }, { -1, 0, 0, H }, { 0, 1, 0, H },
+                                    { 0, -1, 0, H }, { 0, 0, 1, H }, { 0, 0, -1, H } };
+    for (int i = 0; i < 6; ++i) glClipPlane(GL_CLIP_PLANE0 + i, planes[i]);
+
+    // The solid drifts through the volume and tumbles
+    const float t = benchTime;
+    auto solid = [&]() {
+        glPushMatrix();
+        glTranslatef(0.62f * std::sin(t * 0.55f), 0.18f * std::sin(t * 0.9f), 0.35f * std::cos(t * 0.4f));
+        glRotatef(t * 40.0f, 0.3f, 1.0f, 0.2f);
+        glutSolidTorus(0.13, 0.36, 24, 40);
+        glPopMatrix();
+    };
+
+    glPushAttrib(GL_ENABLE_BIT | GL_DEPTH_BUFFER_BIT | GL_COLOR_BUFFER_BIT | GL_CURRENT_BIT | GL_LINE_BIT);
+    glDisable(GL_CULL_FACE); // the cut leaves the inside of the torus open
+    for (int i = 0; i < 6; ++i) glEnable(GL_CLIP_PLANE0 + i);
+    material(0.95f, 0.55f, 0.20f, 40.0f);
+    solid();
+    for (int i = 0; i < 6; ++i) glDisable(GL_CLIP_PLANE0 + i);
+
+    // Ghost of the whole solid; GL_LESS leaves the solid part untinted
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glDepthMask(GL_FALSE);
+    glDepthFunc(GL_LESS);
+    const GLfloat ghost[] = { 0.55f, 0.75f, 1.0f, 0.22f };
+    glMaterialfv(GL_FRONT_AND_BACK, GL_AMBIENT_AND_DIFFUSE, ghost);
+    solid();
+
+    // The view volume's edges
+    glDisable(GL_LIGHTING);
+    glLineWidth(2.0f);
+    glColor3f(0.30f, 0.85f, 0.95f);
+    glutWireCube(2.0 * H);
+    glPopAttrib();
+    glPopMatrix();
+
+    sign(X, 3.05f, Z, 180.0f, "3-D CLIPPING", "glClipPlane x 6: solid only inside the volume");
 }
 
 bool Installations::pickBall(const Vector3& eye, const Vector3& dir, float range) const {

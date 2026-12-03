@@ -6,26 +6,30 @@
 #define M_PI 3.14159265358979323846
 #endif
 
-// Light positions for the 6 galleries and the Algorithm Lab
-static const GLfloat g_lightPositions[7][4] = {
+// Light positions for the 6 galleries and the two labs. All eight OpenGL
+// lights are used; the garden borrows them while drawing outdoor things.
+static const int LIGHT_COUNT = 8;
+static const GLfloat g_lightPositions[8][4] = {
     {   0.0f, 3.85f,   0.0f, 1.0f }, // 0: Main Hall
     { -12.5f, 3.85f,   0.0f, 1.0f }, // 1: Modern Gallery
     {  12.5f, 3.85f,   0.0f, 1.0f }, // 2: Classical Gallery
     {   0.0f, 3.85f, -12.5f, 1.0f }, // 3: Sculpture Gallery
     { -12.5f, 3.85f, -12.5f, 1.0f }, // 4: Impressionist Gallery
     {  12.5f, 3.85f, -12.5f, 1.0f }, // 5: Renaissance Gallery
-    {   0.0f, 3.85f,  12.0f, 1.0f }  // 6: Algorithm Lab
+    {   0.0f, 3.85f,  12.0f, 1.0f }, // 6: Algorithm Lab
+    {  16.0f, 3.85f,  12.0f, 1.0f }  // 7: 3-D and VR Lab
 };
 
 // Fixture light colors (RGB)
-static const float g_lightColors[7][3] = {
+static const float g_lightColors[8][3] = {
     { 0.95f, 0.92f, 0.85f }, // Main Hall: Warm neutral
     { 0.70f, 0.82f, 1.00f }, // Modern: Cool daylight
     { 1.00f, 0.88f, 0.65f }, // Classical: Warm gold
     { 0.92f, 0.92f, 0.95f }, // Sculpture: Crisp gallery white
     { 0.95f, 0.80f, 0.72f }, // Impressionist: Warm soft sunset
     { 0.98f, 0.86f, 0.60f }, // Renaissance: Amber gold
-    { 0.55f, 0.60f, 0.70f }  // Algorithm Lab: dim cool, so the screens stand out
+    { 0.55f, 0.60f, 0.70f }, // Algorithm Lab: dim cool, so the screens stand out
+    { 0.60f, 0.62f, 0.78f }  // 3-D and VR Lab: the same, a little bluer
 };
 
 Lighting::Lighting() : enabled(true) {}
@@ -40,7 +44,7 @@ void Lighting::init() {
     
     GLfloat spec[] = { 0.5f, 0.5f, 0.5f, 1.0f };
 
-    for (int i = 0; i < 7; ++i) {
+    for (int i = 0; i < LIGHT_COUNT; ++i) {
         GLenum lightEnum = GL_LIGHT0 + i;
         GLfloat diff[4] = { g_lightColors[i][0] * 0.85f, g_lightColors[i][1] * 0.85f, g_lightColors[i][2] * 0.85f, 1.0f };
         GLfloat amb[4]  = { g_lightColors[i][0] * 0.12f, g_lightColors[i][1] * 0.12f, g_lightColors[i][2] * 0.12f, 1.0f };
@@ -62,7 +66,7 @@ void Lighting::init() {
 
 void Lighting::apply() {
     if (!enabled) return;
-    for (int i = 0; i < 7; ++i) {
+    for (int i = 0; i < LIGHT_COUNT; ++i) {
         glLightfv(GL_LIGHT0 + i, GL_POSITION, g_lightPositions[i]);
     }
 }
@@ -71,19 +75,19 @@ void Lighting::toggle() {
     enabled = !enabled;
     if (enabled) {
         glEnable(GL_LIGHTING);
-        for (int i = 0; i < 7; ++i) {
+        for (int i = 0; i < LIGHT_COUNT; ++i) {
             glEnable(GL_LIGHT0 + i);
         }
     } else {
         glDisable(GL_LIGHTING);
-        for (int i = 0; i < 7; ++i) {
+        for (int i = 0; i < LIGHT_COUNT; ++i) {
             glDisable(GL_LIGHT0 + i);
         }
     }
 }
 
 const float* Lighting::getLightPos(int index) const {
-    if (index >= 0 && index < 7) {
+    if (index >= 0 && index < LIGHT_COUNT) {
         return g_lightPositions[index];
     }
     return g_lightPositions[0];
@@ -296,5 +300,8 @@ void Lighting::drawFixtures(const bool* visible) const {
 
     // 6: Algorithm Lab: track along X
     if (!visible || visible[6]) drawCeilingTrack(0.0f, 12.0f, true, 8.0f, g_lightColors[6], enabled);
+
+    // 3-D and VR Lab (room 8; room 7 is the garden): track along Z
+    if (!visible || visible[8]) drawCeilingTrack(16.0f, 12.0f, false, 8.0f, g_lightColors[7], enabled);
 }
 

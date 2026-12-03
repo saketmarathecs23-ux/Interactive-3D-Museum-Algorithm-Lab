@@ -14,21 +14,31 @@ public:
     AlgoRoom();
 
     void update(float deltaTime);
-    void drawScreens() const; // 3-D pass
+    // 3-D pass. Each lab's screens are drawn only if that room can be seen.
+    void drawScreens(bool lab = true, bool lab2 = true) const;
 
     // Exhibit whose screen the ray hits within range, or -1.
     int pickStation(const Vector3& eye, const Vector3& dir, float range) const;
 
     bool isOpen() const { return active >= 0; }
     void open(int station) {
-        if (station >= 0 && station < (int)exhibits.size()) active = station;
+        if (station < 0 || station >= (int)exhibits.size()) return;
+        close();
+        active = station;
+        exhibits[active]->focus(true);
     }
-    void close() { active = -1; }
+    void close() {
+        if (active >= 0) exhibits[active]->focus(false);
+        active = -1;
+    }
+    int count() const { return (int)exhibits.size(); }
 
     void drawOverlay(int width, int height) const;
     void keyPressed(unsigned char key);
     void specialPressed(int key);
     void mouseClicked(int x, int y, int width, int height);
+    void mouseMoved(int x, int y, int width, int height, bool buttonDown);
+    void mouseReleased(int x, int y, int width, int height);
 
 private:
     struct Station {
@@ -39,7 +49,8 @@ private:
     std::vector<Station> stations;
     int active;
 
-    void drawSign() const;
+    void drawSigns() const;
+    bool toCanvas(int x, int y, int width, int height, float& cx, float& cy) const;
 };
 
 #endif // ALGOROOM_H

@@ -304,7 +304,6 @@ void Garden::init() {
     gluQuadricNormals(q, GLU_SMOOTH);
     quadric = q;
 
-    glDisable(GL_LIGHT7); // the sun: set up afresh by each beginSunlight
 
     // Stars: random directions above the horizon, a few much brighter
     for (int i = 0; i < 420; ++i) {
@@ -365,14 +364,14 @@ void Garden::update(float deltaTime) {
     }
 }
 
-// The gallery lights (0-6) are saved with all their settings, then lights 0-3
+// The gallery lights (0-7) are saved with all their settings, then lights 0-3
 // become the four garden lamps (point lights, fading in towards night) and
 // light 7 the sun or moon (a directional light, w = 0).
 void Garden::beginSunlight() const {
     glPushAttrib(GL_LIGHTING_BIT);
     ++sunDepth;
     if (!glIsEnabled(GL_LIGHTING)) return;
-    for (int i = 0; i < 7; ++i) glDisable(GL_LIGHT0 + i);
+    for (int i = 0; i < 8; ++i) glDisable(GL_LIGHT0 + i); // gallery lights off outdoors
 
     const GLfloat black[] = { 0.0f, 0.0f, 0.0f, 1.0f };
     const GLfloat sunPos[] = { env.sunDir[0], env.sunDir[1], env.sunDir[2], 0.0f };

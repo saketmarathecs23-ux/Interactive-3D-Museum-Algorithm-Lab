@@ -8,6 +8,7 @@
 //   - Sierpinski gasket (Sculpture Gallery), compiled into display lists
 //   - hidden-surface bench (Algorithm Lab): depth buffer, depth sort, culling
 //   - soft ball (Sculpture Gallery): collision, spring force and deformation
+//   - clipping volume (3-D and VR Lab): six clip planes cut a moving solid
 class Installations {
 public:
     Installations();
@@ -16,7 +17,8 @@ public:
     // allowTricks: hidden-surface tricks only make sense from inside the lab,
     // where no wall can stand between the visitor and the bench.
     // sculptureRoom / lab: whether those rooms can be seen (visibility culling)
-    void draw(bool allowTricks, const Vector3& viewer, bool sculptureRoom = true, bool lab = true);
+    void draw(bool allowTricks, const Vector3& viewer, bool sculptureRoom = true, bool lab = true,
+              bool lab2 = true);
 
     // Sierpinski gasket
     void cycleGasketLevel() { gasketLevel = (gasketLevel + 1) % LEVELS; }
@@ -58,6 +60,7 @@ private:
     void drawGasket();
     void drawBench(bool allowTricks, const Vector3& viewer) const;
     void drawBall() const;
+    void drawClipVolume() const;
 };
 
 #endif // INSTALLATIONS_H

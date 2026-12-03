@@ -164,17 +164,19 @@ struct RoomShape {
     std::vector<std::pair<float, float> > doors; // door centres on the room's edge
 };
 
-const RoomShape ROOM_SHAPES[8] = {
+const int ROOMS = 9;
+const RoomShape ROOM_SHAPES[ROOMS] = {
     { -5, -5, 5, 5, { {-5, 0}, {5, 0}, {0, -5}, {0, 5} } },                 // 0 Main Hall
     { -20, -5, -5, 5, { {-5, 0}, {-12.5f, -5} } },                          // 1 Modern
-    { 5, -5, 20, 5, { {5, 0}, {12.5f, -5} } },                              // 2 Classical
+    { 5, -5, 20, 5, { {5, 0}, {12.5f, -5}, {14.5f, 5} } },                  // 2 Classical
     { -5, -20, 5, -5, { {0, -5}, {-5, -12.5f}, {5, -12.5f}, {0, -20} } },   // 3 Sculpture
     { -20, -20, -5, -5, { {-12.5f, -5}, {-5, -12.5f} } },                   // 4 Impressionist
     { 5, -20, 20, -5, { {12.5f, -5}, {5, -12.5f} } },                       // 5 Renaissance
     { -10, 5, 10, 19, { {0, 5} } },                                         // 6 Algorithm Lab
-    { -14, -44, 14, -20, { {0, -20} } }                                     // 7 Garden
+    { -14, -44, 14, -20, { {0, -20} } },                                    // 7 Garden
+    { 10, 5, 22, 19, { {14.5f, 5} } }                                       // 8 3-D and VR Lab
 };
-bool roomVisible[8] = { true, true, true, true, true, true, true, true };
+bool roomVisible[ROOMS] = { true, true, true, true, true, true, true, true, true };
 
 bool pointVisible(const Eye& e, float x, float z) {
     const float dx = x - e.pos.x, dz = z - e.pos.z;
@@ -185,7 +187,7 @@ bool pointVisible(const Eye& e, float x, float z) {
 }
 
 void updateVisibility(const Eye& e) {
-    for (int r = 0; r < 8; ++r) {
+    for (int r = 0; r < ROOMS; ++r) {
         const RoomShape& room = ROOM_SHAPES[r];
         bool seen = isOverhead(projection) ||
                     (e.pos.x >= room.minX && e.pos.x <= room.maxX && e.pos.z >= room.minZ && e.pos.z <= room.maxZ);
@@ -209,7 +211,7 @@ void updateVisibility(const Eye& e) {
 }
 
 bool indoorsVisible() {
-    for (int r = 0; r < 7; ++r) if (roomVisible[r]) return true;
+    for (int r = 0; r < ROOMS; ++r) if (r != 7 && roomVisible[r]) return true; // 7 is outdoors
     return false;
 }
 
@@ -229,7 +231,7 @@ void drawScene(bool mirrored) {
     if (!overhead) lighting.drawFixtures(roomVisible);
 
     // Algorithm Lab wall screens
-    if (roomVisible[6]) algoRoom.drawScreens();
+    if (roomVisible[6] || roomVisible[8]) algoRoom.drawScreens(roomVisible[6], roomVisible[8]);
 
     // Outdoors: garden and anything standing in it is lit by the sun
     if (roomVisible[7] && !mirrored) garden.draw(); // too small in the reflection to matter
@@ -246,7 +248,7 @@ void drawScene(bool mirrored) {
         if (Garden::isOutside(me.z)) garden.endSunlight();
     }
 
-    installations.draw(!overhead && me.z > 5.0f, viewEye().pos, roomVisible[3], roomVisible[6]);
+    installations.draw(!overhead && me.z > 5.0f, viewEye().pos, roomVisible[3], roomVisible[6], roomVisible[8]);
     if (overhead) drawWallTops(museum.getCollisionBoundaries());
 
     if (mirrored) return;
@@ -517,7 +519,7 @@ void toggleWireframe() {
 
 // Where "Go to" puts the visitor in each room: x, z, heading in degrees
 void goToRoom(int room) {
-    static const float spots[8][3] = {
+    static const float spots[ROOMS][3] = {
         {   0.0f,  2.0f, -90.0f }, // Main Hall
         {  -8.0f,  0.0f, 180.0f }, // Modern Art
         {   8.0f,  0.0f,   0.0f }, // Classical Art
@@ -525,9 +527,10 @@ void goToRoom(int room) {
         { -12.5f, -9.0f, -90.0f }, // Impressionist
         {  12.5f, -9.0f, -90.0f }, // Renaissance
         {   0.0f,  8.0f,  90.0f }, // Algorithm Lab
-        {   0.0f, -23.0f, -90.0f } // Sculpture Garden
+        {   0.0f, -23.0f, -90.0f }, // Sculpture Garden
+        {  14.5f,  6.5f,  90.0f }  // 3-D and VR Lab
     };
-    if (room < 0 || room >= 8) return;
+    if (room < 0 || room >= ROOMS) return;
     camera.teleport(spots[room][0], spots[room][1], spots[room][2]);
 }
 
@@ -653,8 +656,16 @@ void keyboardUp(unsigned char key, int x, int y) {
     input.setKeyUp(key);
 }
 
+// Pointer movement while a full-screen exhibit is open goes to the exhibit
+void exhibitMotion(int x, int y, bool buttonDown) {
+    if (gameStarted && !menuInUse && algoRoom.isOpen()) algoRoom.mouseMoved(x, y, windowWidth, windowHeight, buttonDown);
+}
+
+void mouseDrag(int x, int y) { exhibitMotion(x, y, true); }
+
 void mouseMotion(int x, int y) {
-    if (!gameStarted || menuInUse || ui.isInteractionPanelOpen() || algoRoom.isOpen()) return;
+    if (algoRoom.isOpen()) { exhibitMotion(x, y, false); return; }
+    if (!gameStarted || menuInUse || ui.isInteractionPanelOpen()) return;
 
     int centerX = windowWidth / 2;
     int centerY = windowHeight / 2;
@@ -678,6 +689,7 @@ void mouseButton(int button, int state, int x, int y) {
     if (!gameStarted || button != GLUT_LEFT_BUTTON) return;
     if (state != GLUT_DOWN) {
         installations.release();
+        if (algoRoom.isOpen()) algoRoom.mouseReleased(x, y, windowWidth, windowHeight);
         return;
     }
 
@@ -708,6 +720,7 @@ int main(int argc, char** argv) {
     glutKeyboardFunc(keyboardDown);
     glutKeyboardUpFunc(keyboardUp);
     glutPassiveMotionFunc(mouseMotion);
+    glutMotionFunc(mouseDrag);
     glutSpecialFunc(specialDown);
     glutMouseFunc(mouseButton);
     menus = createMenus(menuSelected);

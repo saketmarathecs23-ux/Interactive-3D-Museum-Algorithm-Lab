@@ -44,6 +44,7 @@ void Museum::init() {
     rooms.push_back({"RENAISSANCE GALLERY", 5.0f, -20.0f, 20.0f, -5.0f});
     rooms.push_back({"ALGORITHM LAB", -10.0f, 5.0f, 10.0f, 19.0f});
     rooms.push_back({"SCULPTURE GARDEN", -14.0f, -44.0f, 14.0f, -20.0f});
+    rooms.push_back({"3-D AND VR LAB", 10.0f, 5.0f, 22.0f, 19.0f});
     
     // Create Collision Boundaries
     createCollisionBoundaries();
@@ -63,7 +64,7 @@ void Museum::init() {
     // Classical Gallery (Right Room)
     artworks.push_back(Artwork(19.8f, 2.0f, 0.0f, 2.0f, 2.5f, -90.0f, 2, 
         {"SCULPTED LIGHT", "F. Classic", "Classical", "Classic geometric composition."}, 0, FRAME_GOLD));
-    artworks.push_back(Artwork(15.0f, 2.0f, 4.8f, 2.5f, 1.5f, 180.0f, 6, 
+    artworks.push_back(Artwork(18.3f, 2.0f, 4.8f, 2.5f, 1.5f, 180.0f, 6, 
         {"DIGITAL RINGS", "O. Circles", "Digital", "Hypnotic concentric rings of cyan and magenta."}, 0, FRAME_WOOD));
     artworks.push_back(Artwork(10.0f, 2.0f, 4.8f, 3.0f, 2.0f, 180.0f, 0, 
         {"THE BIRTH OF VENUS", "Sandro Botticelli", "Renaissance", "A masterpiece of the Italian Renaissance."}, texVenus, FRAME_GOLD));
@@ -113,12 +114,18 @@ void Museum::createCollisionBoundaries() {
     collisionBoundaries.push_back(BoundingBox(-20-t, -20-t, -2, -20+t));   // Back, left of garden door
     collisionBoundaries.push_back(BoundingBox(2, -20-t, 20+t, -20+t));     // Back, right of garden door
     collisionBoundaries.push_back(BoundingBox(-20-t, 5-t, -2, 5+t));       // Front, left of lab door
-    collisionBoundaries.push_back(BoundingBox(2, 5-t, 20+t, 5+t));         // Front, right of lab door
+    collisionBoundaries.push_back(BoundingBox(2, 5-t, 12.5f, 5+t));        // Front, between the two lab doors
+    collisionBoundaries.push_back(BoundingBox(16.5f, 5-t, 22+t, 5+t));     // Front, right of the 3-D and VR Lab door
 
     // Algorithm Lab
     collisionBoundaries.push_back(BoundingBox(-10-t, 5, -10+t, 19+t));     // Left
     collisionBoundaries.push_back(BoundingBox(10-t, 5, 10+t, 19+t));       // Right
     collisionBoundaries.push_back(BoundingBox(-10-t, 19-t, 10+t, 19+t));   // Back
+
+    // 3-D and VR Lab (shares the Algorithm Lab's right wall)
+    collisionBoundaries.push_back(BoundingBox(22-t, 5, 22+t, 19+t));       // Right
+    collisionBoundaries.push_back(BoundingBox(10+t, 19-t, 22+t, 19+t));    // Back
+    collisionBoundaries.push_back(BoundingBox(15.4f, 11.4f, 17.6f, 13.6f)); // clipping centrepiece
     collisionBoundaries.push_back(BoundingBox(-20-t, -20-t, -20+t, 5+t));  // Left
     collisionBoundaries.push_back(BoundingBox(20-t, -20-t, 20+t, 5+t));    // Right
     
@@ -280,8 +287,8 @@ void Museum::drawFloors(float alpha) const {
     glDisable(GL_CULL_FACE); // Floor must never be culled
 
     const float tileSize = 2.5f;
-    // {minX, maxX, minZ, maxZ}: the original galleries, then the Algorithm Lab
-    const float areas[2][4] = { {-20.0f, 20.0f, -20.0f, 5.0f}, {-10.0f, 10.0f, 5.0f, 19.0f} };
+    // {minX, maxX, minZ, maxZ}: the original galleries, the Algorithm Lab, the 3-D and VR Lab
+    const float areas[3][4] = { {-20.0f, 20.0f, -20.0f, 5.0f}, {-10.0f, 10.0f, 5.0f, 19.0f}, {10.0f, 22.0f, 5.0f, 19.0f} };
     const float step = 1.0f; // 1m subdivision ensures smooth point lighting and specular sheen
 
     // Geometry only (no material) goes in the list, so both floor styles share it.
@@ -430,12 +437,17 @@ void Museum::drawWalls() const {
     drawTexturedWallBlock(2, -20, 20, -20, h);
     drawTexturedWallBlock(-20, 5, -2, 5, h);     // Front, with the lab doorway
     drawTexturedDoorTop(-2, 5, 2, 5, h);
-    drawTexturedWallBlock(2, 5, 20, 5, h);
+    drawTexturedWallBlock(2, 5, 12.5f, 5, h);   // ... and the 3-D and VR Lab doorway
+    drawTexturedDoorTop(12.5f, 5, 16.5f, 5, h);
+    drawTexturedWallBlock(16.5f, 5, 22, 5, h);
 
     // Algorithm Lab
     drawTexturedWallBlock(-10, 19, -10, 5, h);
     drawTexturedWallBlock(-10, 19, 10, 19, h);
     drawTexturedWallBlock(10, 5, 10, 19, h);
+    // 3-D and VR Lab
+    drawTexturedWallBlock(22, 5, 22, 19, h);
+    drawTexturedWallBlock(10, 19, 22, 19, h);
     drawTexturedWallBlock(-20, 5, -20, -20, h);  // Left
     drawTexturedWallBlock(20, -20, 20, 5, h);    // Right
     
@@ -587,10 +599,14 @@ void Museum::drawBaseboards() const {
     drawBaseboardSegment(-20, 5, -10, 5, 2, false, false);    // Front (facing -Z)
     drawBaseboardSegment(-10, 5, -2, 5, 3, false, true);      // shared with the lab
     drawBaseboardSegment(2, 5, 10, 5, 3, true, false);
-    drawBaseboardSegment(10, 5, 20, 5, 2, false, false);
+    drawBaseboardSegment(10, 5, 12.5f, 5, 3, false, true);   // shared with the 3-D and VR Lab
+    drawBaseboardSegment(16.5f, 5, 20, 5, 3, true, false);
+    drawBaseboardSegment(20, 5, 22, 5, 1, false, false);
     drawBaseboardSegment(-10, 19, -10, 5, 1, false, false);   // Lab left (facing +X)
     drawBaseboardSegment(-10, 19, 10, 19, 2, false, false);   // Lab back (facing -Z)
-    drawBaseboardSegment(10, 5, 10, 19, 1, false, false);     // Lab right (facing -X)
+    drawBaseboardSegment(10, 5, 10, 19, 3, false, false);     // Lab right, both labs
+    drawBaseboardSegment(22, 5, 22, 19, 1, false, false);     // 3-D and VR Lab right (facing -X)
+    drawBaseboardSegment(10, 19, 22, 19, 2, false, false);    // 3-D and VR Lab back (facing -Z)
     drawBaseboardSegment(-20, 5, -20, -20, 1, false, false);  // Left (facing +X)
     drawBaseboardSegment(20, -20, 20, 5, 1, false, false);    // Right (facing -X)
 
@@ -639,8 +655,8 @@ void Museum::drawCeilings() const {
     glColor3f(1.0f, 1.0f, 1.0f);
     glDisable(GL_CULL_FACE); // Ceiling must never be culled
 
-    // {minX, maxX, minZ, maxZ}: the original galleries, then the Algorithm Lab
-    const float areas[2][4] = { {-20.0f, 20.0f, -20.0f, 5.0f}, {-10.0f, 10.0f, 5.0f, 19.0f} };
+    // {minX, maxX, minZ, maxZ}: the original galleries, the Algorithm Lab, the 3-D and VR Lab
+    const float areas[3][4] = { {-20.0f, 20.0f, -20.0f, 5.0f}, {-10.0f, 10.0f, 5.0f, 19.0f}, {10.0f, 22.0f, 5.0f, 19.0f} };
     const float step = 2.0f;
     const float tileSize = 3.0f;
 
