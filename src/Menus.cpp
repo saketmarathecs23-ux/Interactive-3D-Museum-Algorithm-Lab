@@ -17,11 +17,30 @@ Menus createMenus(void (*handler)(int command)) {
     glutAddMenuEntry("Polished marble", CMD_FLOOR_MARBLE);
     glutAddMenuEntry("Hardwood", CMD_FLOOR_WOOD);
 
+    const int view = glutCreateMenu(handler);
+    const char* projections[] = { "Perspective", "Orthographic", "Top view", "Isometric", "Oblique" };
+    for (int i = 0; i < 5; ++i) glutAddMenuEntry(projections[i], CMD_PROJECTION + i);
+    glutAddMenuEntry("Stereo off", CMD_STEREO + 0);
+    glutAddMenuEntry("Stereo side by side", CMD_STEREO + 1);
+    glutAddMenuEntry("Stereo red-cyan", CMD_STEREO + 2);
+    glutAddMenuEntry("Minimap on / off", CMD_MINIMAP);
+
+    const int demos = glutCreateMenu(handler);
+    glutAddMenuEntry("Gasket: next level", CMD_GASKET);
+    glutAddMenuEntry("Bench: visibility method", CMD_VISIBILITY);
+    glutAddMenuEntry("Bench: back-face culling", CMD_CULLING);
+    glutAddMenuEntry("Bench: wireframe", CMD_WIREFRAME);
+
     Menus menus;
     menus.walking = glutCreateMenu(handler);
     glutAddSubMenu("Go to", goTo);
     glutAddSubMenu("Open exhibit", open);
+    glutAddSubMenu("View", view);
+    glutAddSubMenu("Graphics demos", demos);
     glutAddSubMenu("Floor", floor);
+    glutAddMenuEntry("Guided tour start / end", CMD_TOUR);
+    glutAddMenuEntry("Sound on / off", CMD_SOUND);
+    glutAddMenuEntry("Help", CMD_HELP);
     glutAddMenuEntry("Lights on / off", CMD_LIGHTS);
     glutAddMenuEntry("Exit museum", CMD_EXIT);
 

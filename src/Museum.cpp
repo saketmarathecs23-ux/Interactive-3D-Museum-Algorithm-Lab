@@ -5,7 +5,7 @@
 #include <cmath>
 #include <algorithm>
 
-Museum::Museum() : currentRoomIndex(0), floorStyle(0),
+Museum::Museum() : currentRoomIndex(0), floorStyle(0), wallList(0), ceilingList(0),
                    texRenaissance(0), texImpressionist(0), texModern(0), texSurrealism(0), texMonaLisa(0),
                    texStarryNight(0), texGreatWave(0), texMondrian(0), texPearlEarring(0), texKandinsky(0), texVenus(0),
                    texFloorMarble(0), texFloorWood(0), texWallPlaster(0), texBaseboard(0), texFrameGold(0), texFrameWood(0) {}
@@ -71,7 +71,7 @@ void Museum::init() {
     
     // Main Hall (Entrance / Info)
     artworks.push_back(Artwork(-3.5f, 2.0f, 4.8f, 2.0f, 1.5f, 180.0f, 4, 
-        {"MUSEUM INTRODUCTION", "Curator", "Information", "Welcome to the Interactive 3D Museum."}, 0, FRAME_WOOD));
+        {"MUSEUM INTRODUCTION", "Curator", "Information", "Welcome to the Interactive 3D Museum. Press H for the controls, or T to be shown round by the guide."}, 0, FRAME_WOOD));
     
     artworks.push_back(Artwork(-3.5f, 2.0f, -4.8f, 1.5f, 2.0f, 0.0f, 0,
         {"MONA LISA", "Leonardo da Vinci", "Renaissance", "The most famous portrait in the world."}, texMonaLisa, FRAME_GOLD));
@@ -148,6 +148,11 @@ void Museum::createCollisionBoundaries() {
     collisionBoundaries.push_back(BoundingBox(5-t, -20, 5+t, -15));
     collisionBoundaries.push_back(BoundingBox(5-t, -10, 5+t, -5));
     
+    // Interactive installations: gasket, soft ball and lab bench
+    collisionBoundaries.push_back(BoundingBox(-0.6f, -18.8f, 0.6f, -17.6f));
+    collisionBoundaries.push_back(BoundingBox(2.7f, -8.5f, 3.7f, -7.5f));
+    collisionBoundaries.push_back(BoundingBox(-1.5f, 11.4f, 1.5f, 12.6f));
+
     // Pedestals bounding boxes
     collisionBoundaries.push_back(BoundingBox(-2.5f, -15.5f, -1.5f, -14.5f));
     collisionBoundaries.push_back(BoundingBox(1.5f, -15.5f, 2.5f, -14.5f));
@@ -160,10 +165,10 @@ void Museum::updateAnimations(float deltaTime) {
     }
 }
 
-void Museum::draw(const Vector3& playerPos, const float sculptureLightPos[4]) const {
+void Museum::draw(const Vector3& playerPos, const float sculptureLightPos[4], bool ceiling) const {
     const_cast<Museum*>(this)->updateCurrentRoom(playerPos);
     
-    buildArchitecture();
+    buildArchitecture(ceiling);
     
     for (const auto& art : artworks) {
         art.draw();
@@ -220,11 +225,23 @@ bool Museum::pickArtwork(const Vector3& eye, const Vector3& dir, float range, Ar
     return found;
 }
 
-void Museum::buildArchitecture() const {
-    drawFloors();
-    drawWalls();
-    drawBaseboards();
-    drawCeilings();
+void Museum::buildArchitecture(bool ceiling) const {
+    drawFloors(); // not listed: the floor style can change
+
+    // Walls, skirting and ceiling are static, so record them once and replay.
+    if (wallList == 0) {
+        wallList = glGenLists(2);
+        ceilingList = wallList + 1;
+        glNewList(wallList, GL_COMPILE);
+        drawWalls();
+        drawBaseboards();
+        glEndList();
+        glNewList(ceilingList, GL_COMPILE);
+        drawCeilings();
+        glEndList();
+    }
+    glCallList(wallList);
+    if (ceiling) glCallList(ceilingList);
 }
 
 void Museum::drawFloors() const {

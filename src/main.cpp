@@ -2,7 +2,10 @@
 #ifndef GL_MULTISAMPLE
 #define GL_MULTISAMPLE 0x809D // not in the OpenGL 1.1 header shipped with Windows
 #endif
+#include <cctype>
 #include <iostream>
+#include <string>
+#include <vector>
 #include "Camera.h"
 #include "Museum.h"
 #include "UI.h"
@@ -10,6 +13,11 @@
 #include "Input.h"
 #include "AlgoRoom.h"
 #include "Menus.h"
+#include "Views.h"
+#include "Installations.h"
+#include "GuideRobot.h"
+#include "Feedback.h"
+#include "Overlay.h"
 
 // Global instances
 Camera camera(0.0f, 1.7f, 3.0f); // Player starts inside the museum, away from the back wall
@@ -18,6 +26,9 @@ UI ui;
 Lighting lighting;
 Input input;
 AlgoRoom algoRoom;
+Installations installations;
+GuideRobot robot;
+Feedback feedback;
 
 // Window size
 int windowWidth = 1280;
@@ -29,6 +40,10 @@ int lastTime = 0;
 // State
 bool gameStarted = false;
 ArtInfo panelInfo; // painting shown by the info panel
+Projection projection = PERSPECTIVE;
+Stereo stereo = MONO;
+bool showMinimap = true;
+bool showHelp = false;
 
 // Menus and cursor
 Menus menus = {0, 0};
@@ -39,22 +54,50 @@ bool cursorHidden = false;
 // How far away something can be picked with the crosshair, in metres
 const float PICK_RANGE = 7.0f;
 
-// What the crosshair is on: an exhibit screen, a painting, or nothing.
+// What the crosshair is on. At most one of the first four is set.
 struct Target {
     int station;  // exhibit number, or -1
     bool artwork; // true if info holds a painting
+    bool robot;
+    bool ball;
     ArtInfo info;
 };
 
 Target pickTarget() {
-    Target target = {-1, false, ArtInfo()};
+    Target target = {-1, false, false, false, ArtInfo()};
+    if (projection != PERSPECTIVE) return target; // the crosshair ray assumes perspective
+
     const Vector3 eye = camera.getPosition();
     const Vector3 dir = camera.getLookDirection();
-    target.station = algoRoom.pickStation(eye, dir, PICK_RANGE);
-    if (target.station < 0) {
-        target.artwork = museum.pickArtwork(eye, dir, PICK_RANGE, target.info);
+
+    // Free-standing things come first: they are in front of the walls.
+    const Vector3 guide = robot.getPosition();
+    if (museum.inSameRoom(eye.x, eye.z, guide.x, guide.z) && robot.isHitBy(eye, dir, PICK_RANGE)) {
+        target.robot = true;
+    } else if (museum.inSameRoom(eye.x, eye.z, 3.2f, -8.0f) && installations.pickBall(eye, dir, 4.0f)) {
+        target.ball = true;
+    } else {
+        target.station = algoRoom.pickStation(eye, dir, PICK_RANGE);
+        if (target.station < 0) {
+            target.artwork = museum.pickArtwork(eye, dir, PICK_RANGE, target.info);
+        }
     }
     return target;
+}
+
+void startTour() {
+    robot.startTour();
+    camera.teleport(0.0f, 1.5f, -61.0f); // stand facing the guide
+    ui.showToast("GUIDED TOUR: FOLLOW THE ROBOT (T TO END)");
+}
+
+void toggleTour() {
+    if (robot.isTouring()) {
+        robot.endTour();
+        ui.showToast("TOUR ENDED");
+    } else {
+        startTour();
+    }
 }
 
 // Used by both the E key and the left mouse button.
@@ -65,6 +108,11 @@ void activateTarget() {
     } else if (target.artwork) {
         panelInfo = target.info;
         ui.openInteractionPanel();
+    } else if (target.robot) {
+        if (!robot.isTouring()) startTour();
+    } else if (target.ball) {
+        installations.press(camera.getPosition(), camera.getLookDirection());
+        feedback.playTouch();
     }
 }
 
@@ -88,6 +136,64 @@ void init() {
     glutIgnoreKeyRepeat(1);
 }
 
+// Everything in the 3-D world. Called once per eye.
+void drawWorld() {
+    // Apply lighting after the view transform, so lights stay fixed in the world
+    lighting.apply();
+
+    const bool overhead = isOverhead(projection);
+
+    // Pass sculpture gallery light position for planar dynamic shadows
+    const float* sculpLight = lighting.isEnabled() ? lighting.getLightPos(3) : nullptr;
+
+    // Draw the museum architecture, artworks, and sculptures with dynamic planar shadows
+    museum.draw(camera.getPosition(), sculpLight, !overhead);
+
+    // Draw glowing ceiling track lights and spotlights
+    if (!overhead) lighting.drawFixtures();
+
+    // Algorithm Lab wall screens
+    algoRoom.drawScreens();
+
+    robot.draw();
+    installations.draw(!overhead && camera.getPosition().z > 5.0f, camera.getPosition());
+    if (overhead) drawWallTops(museum.getCollisionBoundaries());
+}
+
+void drawHud() {
+    const bool split = stereo == SIDE_BY_SIDE && projection == PERSPECTIVE;
+
+    if (split) {
+        overlay::stereoCrosshairs(windowWidth, windowHeight);
+    } else {
+        const Target target = pickTarget();
+        const char* label = target.station >= 0 ? "OPEN EXHIBIT"
+                          : target.robot ? "ASK FOR A TOUR"
+                          : target.ball ? "HOLD TO POKE"
+                          : "VIEW ARTWORK";
+        ui.drawHUD(windowWidth, windowHeight, museum.getCurrentRoomName(),
+                   target.station >= 0 || target.artwork || target.ball ||
+                       (target.robot && !robot.isTouring()),
+                   museum.getFloorStyle(), label);
+        if (showMinimap) {
+            drawMinimap(windowWidth, windowHeight, museum.getCollisionBoundaries(),
+                        camera.getPosition(), camera.getForward(), robot.getPosition());
+        }
+    }
+
+    std::string mode;
+    if (projection != PERSPECTIVE) mode = std::string(projectionName(projection)) + "   (P for next)";
+    else if (stereo != MONO) mode = std::string(stereoName(stereo)) + "   (V for next)";
+    overlay::modeBanner(windowWidth, windowHeight, mode);
+
+    overlay::subtitle(windowWidth, windowHeight, robot.subtitle());
+    if (installations.isBallActive()) {
+        overlay::forceMeter(windowWidth, windowHeight, installations.contactForce(),
+                            installations.maxForce(), installations.dentDepth());
+    }
+    overlay::bumpFlash(windowWidth, windowHeight, feedback.flash());
+}
+
 void display() {
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
 
@@ -97,31 +203,7 @@ void display() {
         return;
     }
 
-    // 3D Projection
-    glMatrixMode(GL_PROJECTION);
-    glLoadIdentity();
-    gluPerspective(60.0, (double)windowWidth / (double)windowHeight, 0.1, 100.0);
-
-    glMatrixMode(GL_MODELVIEW);
-    glLoadIdentity();
-
-    // Apply camera transformation
-    camera.applyView();
-
-    // Apply lighting before drawing objects
-    lighting.apply();
-
-    // Pass sculpture gallery light position for planar dynamic shadows
-    const float* sculpLight = lighting.isEnabled() ? lighting.getLightPos(3) : nullptr;
-
-    // Draw the museum architecture, artworks, and sculptures with dynamic planar shadows
-    museum.draw(camera.getPosition(), sculpLight);
-
-    // Draw glowing ceiling track lights and spotlights
-    lighting.drawFixtures();
-
-    // Algorithm Lab wall screens
-    algoRoom.drawScreens();
+    renderViews(camera, windowWidth, windowHeight, projection, stereo, feedback.shake(), drawWorld);
 
     // A full-screen exhibit replaces the HUD
     if (algoRoom.isOpen()) {
@@ -130,17 +212,13 @@ void display() {
         return;
     }
 
-    // Draw 2D HUD
-    const Target target = pickTarget();
-    ui.drawHUD(windowWidth, windowHeight, museum.getCurrentRoomName(),
-               target.station >= 0 || target.artwork,
-               museum.getFloorStyle(),
-               target.station >= 0 ? "OPEN EXHIBIT" : "VIEW ARTWORK");
+    drawHud();
 
     // Draw interaction panel if active
     if (ui.isInteractionPanelOpen()) {
         ui.drawInteractionPanel(windowWidth, windowHeight, panelInfo);
     }
+    if (showHelp) overlay::help(windowWidth, windowHeight);
 
     glutSwapBuffers();
 }
@@ -172,19 +250,46 @@ void syncInputState() {
     }
 }
 
+void step(float deltaTime) {
+    const bool paused = !gameStarted || menuInUse || showHelp ||
+                        ui.isInteractionPanelOpen() || algoRoom.isOpen();
+    bool touching = false;
+
+    if (!paused) {
+        // The robot is a moving obstacle (unless it is already overlapping us).
+        std::vector<BoundingBox> obstacles = museum.getCollisionBoundaries();
+        const Vector3 p = camera.getPosition();
+        const BoundingBox r = robot.getBox();
+        const bool overlapping = p.x + 0.3f > r.minX && p.x - 0.3f < r.maxX &&
+                                 p.z + 0.3f > r.minZ && p.z - 0.3f < r.maxZ;
+        if (!overlapping) obstacles.push_back(r);
+
+        camera.update(input, deltaTime, obstacles); // collision detection
+        const bool moving = input.isKeyDown('w') || input.isKeyDown('a') ||
+                            input.isKeyDown('s') || input.isKeyDown('d');
+        touching = moving && camera.isBlocked();
+
+        robot.update(deltaTime, camera.getPosition());
+        if (robot.consumeArrival()) {
+            feedback.playChime(robot.getPosition(), camera.getPosition(), camera.getForward());
+        }
+    } else {
+        installations.release();
+    }
+
+    feedback.update(deltaTime, touching);
+    installations.update(deltaTime);
+    museum.updateAnimations(deltaTime);
+    algoRoom.update(deltaTime);
+}
+
 void update() {
     int currentTime = glutGet(GLUT_ELAPSED_TIME);
     float deltaTime = (currentTime - lastTime) / 1000.0f;
     lastTime = currentTime;
 
     syncInputState();
-
-    if (gameStarted && !menuInUse && !ui.isInteractionPanelOpen() && !algoRoom.isOpen()) {
-        camera.update(input, deltaTime, museum.getCollisionBoundaries());
-    }
-
-    museum.updateAnimations(deltaTime);
-    algoRoom.update(deltaTime);
+    step(deltaTime > 0.1f ? 0.1f : deltaTime); // a stall must not tunnel through walls
 
     glutPostRedisplay();
 }
@@ -197,6 +302,41 @@ void toggleLights() {
 void toggleFloor() {
     museum.toggleFloorStyle();
     ui.showToast(museum.getFloorStyle() == 0 ? "FLOOR: POLISHED MARBLE" : "FLOOR: RICH HARDWOOD");
+}
+
+void setProjection(Projection p) {
+    projection = p;
+    if (p != PERSPECTIVE) stereo = MONO; // stereo needs a perspective view
+}
+
+void setStereo(Stereo s) {
+    stereo = s;
+    if (s != MONO) projection = PERSPECTIVE;
+}
+
+void toggleSound() {
+    feedback.toggleSound();
+    ui.showToast(feedback.isSoundOn() ? "SOUND: ON" : "SOUND: OFF");
+}
+
+void nextGasketLevel() {
+    installations.cycleGasketLevel();
+    ui.showToast("GASKET LEVEL " + std::to_string(installations.getGasketLevel()));
+}
+
+void nextVisibility() {
+    installations.cycleVisibility();
+    ui.showToast("BENCH: " + installations.visibilityName());
+}
+
+void toggleCulling() {
+    installations.toggleCulling();
+    ui.showToast(installations.isCulling() ? "BACK-FACE CULLING: ON" : "BACK-FACE CULLING: OFF");
+}
+
+void toggleWireframe() {
+    installations.toggleWireframe();
+    ui.showToast(installations.isWireframe() ? "WIREFRAME: ON" : "WIREFRAME: OFF");
 }
 
 // Where "Go to" puts the visitor in each room: x, z, heading in degrees
@@ -217,11 +357,16 @@ void goToRoom(int room) {
 void menuSelected(int command) {
     if (!gameStarted) return;
     ui.closeInteractionPanel();
+    showHelp = false;
 
     if (command >= CMD_GOTO && command < CMD_EXHIBIT) {
         goToRoom(command - CMD_GOTO);
     } else if (command >= CMD_EXHIBIT && command < CMD_LIGHTS) {
         algoRoom.open(command - CMD_EXHIBIT);
+    } else if (command >= CMD_PROJECTION && command < CMD_PROJECTION + PROJECTION_COUNT) {
+        setProjection((Projection)(command - CMD_PROJECTION));
+    } else if (command >= CMD_STEREO && command < CMD_STEREO + STEREO_COUNT) {
+        setStereo((Stereo)(command - CMD_STEREO));
     } else {
         switch (command) {
             case CMD_LIGHTS:       toggleLights(); break;
@@ -236,6 +381,14 @@ void menuSelected(int command) {
             case CMD_STEP:         algoRoom.keyPressed('n'); break;
             case CMD_RESTART:      algoRoom.keyPressed('r'); break;
             case CMD_CLOSE:        algoRoom.close(); break;
+            case CMD_MINIMAP:      showMinimap = !showMinimap; break;
+            case CMD_TOUR:         toggleTour(); break;
+            case CMD_SOUND:        toggleSound(); break;
+            case CMD_HELP:         showHelp = true; break;
+            case CMD_GASKET:       nextGasketLevel(); break;
+            case CMD_VISIBILITY:   nextVisibility(); break;
+            case CMD_CULLING:      toggleCulling(); break;
+            case CMD_WIREFRAME:    toggleWireframe(); break;
         }
     }
     glutPostRedisplay();
@@ -245,8 +398,28 @@ void menuStatus(int status, int x, int y) {
     menuInUse = (status == GLUT_MENU_IN_USE);
     if (menuInUse) {
         input.clear(); // key releases can be lost while a menu is open
+        installations.release();
         glutSetCursor(GLUT_CURSOR_LEFT_ARROW);
         cursorHidden = false;
+    }
+}
+
+// Single-press commands while walking. Returns false for other keys.
+bool walkingCommand(char key) {
+    switch (key) {
+        case 'l': toggleLights(); return true;
+        case 'f': toggleFloor(); return true;
+        case 't': toggleTour(); return true;
+        case 'p': setProjection((Projection)((projection + 1) % PROJECTION_COUNT)); return true;
+        case 'v': setStereo((Stereo)((stereo + 1) % STEREO_COUNT)); return true;
+        case 'm': showMinimap = !showMinimap; return true;
+        case 'g': nextGasketLevel(); return true;
+        case 'z': nextVisibility(); return true;
+        case 'c': toggleCulling(); return true;
+        case 'x': toggleWireframe(); return true;
+        case 'k': toggleSound(); return true;
+        case 'h': showHelp = !showHelp; return true;
+        default: return false;
     }
 }
 
@@ -269,7 +442,9 @@ void keyboardDown(unsigned char key, int x, int y) {
     }
 
     if (key == 27) { // ESC
-        if (ui.isInteractionPanelOpen()) {
+        if (showHelp) {
+            showHelp = false;
+        } else if (ui.isInteractionPanelOpen()) {
             ui.closeInteractionPanel();
         } else {
             exit(0);
@@ -277,19 +452,16 @@ void keyboardDown(unsigned char key, int x, int y) {
     } else if (key == 'e' || key == 'E') {
         if (ui.isInteractionPanelOpen()) {
             ui.closeInteractionPanel();
-        } else {
+        } else if (!showHelp) {
             activateTarget();
         }
-    } else if (key == 'l' || key == 'L') {
-        toggleLights();
-    } else if (key == 'f' || key == 'F') {
-        toggleFloor();
-    } else {
+    } else if (!walkingCommand((char)std::tolower(key))) {
         input.setKeyDown(key);
     }
 }
 
 void keyboardUp(unsigned char key, int x, int y) {
+    if (key == 'e' || key == 'E') installations.release();
     input.setKeyUp(key);
 }
 
@@ -315,10 +487,16 @@ void specialDown(int key, int x, int y) {
 }
 
 void mouseButton(int button, int state, int x, int y) {
-    if (!gameStarted || button != GLUT_LEFT_BUTTON || state != GLUT_DOWN) return;
+    if (!gameStarted || button != GLUT_LEFT_BUTTON) return;
+    if (state != GLUT_DOWN) {
+        installations.release();
+        return;
+    }
 
     if (algoRoom.isOpen()) {
         algoRoom.mouseClicked(x, y, windowWidth, windowHeight);
+    } else if (showHelp) {
+        showHelp = false;
     } else if (ui.isInteractionPanelOpen()) {
         ui.closeInteractionPanel();
     } else {

@@ -1,5 +1,6 @@
 #include "Artwork.h"
 #include "Picking.h"
+#include "StrokeText.h"
 #include <GL/freeglut.h>
 #include <cmath>
 
@@ -281,29 +282,27 @@ void Artwork::generateProceduralArt() const {
         glEnd();
         glLineWidth(1.0f);
     } 
-    else if (style == 4) { // Night Mountains
+    else if (style == 4) { // Welcome board
+        glColor3f(0.055f, 0.065f, 0.100f);
         glBegin(GL_QUADS);
-        glColor3f(0.05f, 0.05f, 0.2f); glVertex3f(-width/2, -height/2, 0); glVertex3f(width/2, -height/2, 0);
-        glColor3f(0.0f, 0.0f, 0.05f); glVertex3f(width/2, height/2, 0); glVertex3f(-width/2, height/2, 0);
+        glVertex3f(-width/2, -height/2, 0); glVertex3f(width/2, -height/2, 0);
+        glVertex3f(width/2, height/2, 0); glVertex3f(-width/2, height/2, 0);
         glEnd();
-        
+
         glTranslatef(0, 0, 0.01f);
-        glColor3f(0.9f, 0.9f, 1.0f);
-        glBegin(GL_TRIANGLE_FAN);
-        glVertex3f(-width/4, height/4, 0);
-        for(int i = 0; i <= 20; i++) {
-            float angle = i * 2.0f * M_PI / 20.0f;
-            glVertex3f(-width/4 + cos(angle) * width/8, height/4 + sin(angle) * width/8, 0);
-        }
-        glEnd();
-        
-        glTranslatef(0, 0, 0.01f);
-        glColor3f(0.1f, 0.2f, 0.3f);
-        glBegin(GL_TRIANGLES);
-        glVertex3f(-width/2, -height/2, 0); glVertex3f(0, height/8, 0); glVertex3f(width/4, -height/2, 0);
-        glColor3f(0.15f, 0.25f, 0.35f);
-        glVertex3f(-width/4, -height/2, 0); glVertex3f(width/3, height/4, 0); glVertex3f(width/2, -height/2, 0);
-        glEnd();
+        const float h = height / 1.5f; // layout was designed on a 2 x 1.5 board
+        glLineWidth(2.0f);
+        glColor3f(0.95f, 0.76f, 0.32f);
+        strokeTextCentred(0.50f * h, 0.17f * h, "WELCOME");
+        glLineWidth(1.5f);
+        glColor3f(0.93f, 0.94f, 0.96f);
+        strokeTextCentred(0.27f * h, 0.085f * h, "Six galleries and an Algorithm Lab");
+        strokeTextCentred(0.05f * h, 0.085f * h, "Lab: through the door on your left");
+        strokeTextCentred(-0.15f * h, 0.085f * h, "Press T for a guided tour");
+        strokeTextCentred(-0.35f * h, 0.085f * h, "Right-click for the menu");
+        glColor3f(0.25f, 0.85f, 0.95f);
+        strokeTextCentred(-0.60f * h, 0.11f * h, "Press H for all controls");
+        glLineWidth(1.0f);
     }
     else if (style == 5) { // Modern Minimalism Squares
         glColor3f(0.85f, 0.85f, 0.85f);

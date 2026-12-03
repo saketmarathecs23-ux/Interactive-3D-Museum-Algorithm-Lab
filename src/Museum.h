@@ -23,7 +23,9 @@ public:
     
     void init();
     void updateAnimations(float deltaTime);
-    void draw(const Vector3& playerPos, const float sculptureLightPos[4] = nullptr) const;
+    // ceiling = false opens the roof for the overhead projections.
+    void draw(const Vector3& playerPos, const float sculptureLightPos[4] = nullptr,
+              bool ceiling = true) const;
     
     void toggleFloorStyle();
     int getFloorStyle() const { return floorStyle; }
@@ -33,6 +35,8 @@ public:
     
     // Nearest painting the ray hits, within range and in the visitor's room.
     bool pickArtwork(const Vector3& eye, const Vector3& dir, float range, ArtInfo& info) const;
+    // True if both points (x, z) lie in one room, so no wall separates them.
+    bool inSameRoom(float ax, float az, float bx, float bz) const;
 
 private:
     std::vector<Room> rooms;
@@ -42,6 +46,8 @@ private:
     
     int currentRoomIndex;
     int floorStyle; // 0 = Polished Marble, 1 = Rich Hardwood
+    // Display lists for the parts of the building that never change
+    mutable unsigned int wallList, ceilingList;
     
     // Artwork textures
     unsigned int texRenaissance;
@@ -65,8 +71,7 @@ private:
     unsigned int texFrameWood;
 
     void updateCurrentRoom(const Vector3& playerPos);
-    bool inSameRoom(float ax, float az, float bx, float bz) const;
-    void buildArchitecture() const;
+    void buildArchitecture(bool ceiling) const;
     void drawFloors() const;
     void drawWalls() const;
     void drawBaseboards() const;

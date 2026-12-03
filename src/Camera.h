@@ -25,7 +25,9 @@ public:
     void applyView() const;
     
     Vector3 getPosition() const { return {x, y, z}; }
+    bool isBlocked() const { return blocked; } // last update hit something
     Vector3 getLookDirection() const; // unit vector through the crosshair
+    Vector3 getForward() const; // horizontal unit vector the visitor faces
     void teleport(float newX, float newZ, float newYaw);
 
 private:
@@ -33,6 +35,7 @@ private:
     float yaw, pitch;
     float speed;
     float sensitivity;
+    bool blocked;
     
     bool checkCollision(float newX, float newZ, const std::vector<BoundingBox>& walls);
 };

@@ -230,24 +230,23 @@ void drawLegend(float cx, float y, const LegendItems& items, float alpha) {
     }
 }
 
-LegendItems fullControls(int floorStyle = 0) {
+LegendItems fullControls() {
     LegendItems v;
     v.push_back(std::make_pair(std::string("W A S D"), std::string("MOVE")));
     v.push_back(std::make_pair(std::string("MOUSE"),   std::string("LOOK")));
     v.push_back(std::make_pair(std::string("E / CLICK"), std::string("INTERACT")));
     v.push_back(std::make_pair(std::string("R-CLICK"), std::string("MENU")));
-    v.push_back(std::make_pair(std::string("L"),       std::string("LIGHTS")));
-    v.push_back(std::make_pair(std::string("F"),       floorStyle == 0 ? std::string("FLOOR (MARBLE)") : std::string("FLOOR (WOOD)")));
+    v.push_back(std::make_pair(std::string("T"),       std::string("TOUR")));
+    v.push_back(std::make_pair(std::string("H"),       std::string("ALL KEYS")));
     v.push_back(std::make_pair(std::string("ESC"),     std::string("EXIT")));
     return v;
 }
 
-LegendItems compactControls(int floorStyle = 0) {
+LegendItems compactControls() {
     LegendItems v;
     v.push_back(std::make_pair(std::string("E / CLICK"), std::string("INTERACT")));
     v.push_back(std::make_pair(std::string("R-CLICK"), std::string("MENU")));
-    v.push_back(std::make_pair(std::string("L"),   std::string("LIGHTS")));
-    v.push_back(std::make_pair(std::string("F"),   floorStyle == 0 ? std::string("FLOOR (MARBLE)") : std::string("FLOOR (WOOD)")));
+    v.push_back(std::make_pair(std::string("H"),   std::string("ALL KEYS")));
     v.push_back(std::make_pair(std::string("ESC"), std::string("EXIT")));
     return v;
 }
@@ -519,8 +518,8 @@ void UI::drawHUD(int width, int height, const std::string& roomName, bool showIn
         const float g0[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
         const float g1[4] = { 0.0f, 0.0f, 0.0f, shade };
         gradientV(0.0f, h - 100.0f, w, 100.0f, g0, g1);
-        drawLegend(cx, h - 44.0f, fullControls(floorStyle), aFull);
-        drawLegend(cx, h - 44.0f, compactControls(floorStyle), aCompact * 0.65f);
+        drawLegend(cx, h - 44.0f, fullControls(), aFull);
+        drawLegend(cx, h - 44.0f, compactControls(), aCompact * 0.65f);
     }
 
     restorePerspectiveProjection();

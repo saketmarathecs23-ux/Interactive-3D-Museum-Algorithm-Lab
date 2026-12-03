@@ -1,6 +1,6 @@
 @echo off
 echo Compiling Interactive 3D Museum...
-g++ src\*.cpp -o Interactive3DMuseum.exe -lfreeglut -lopengl32 -lglu32
+g++ src\*.cpp -o Interactive3DMuseum.exe -lfreeglut -lopengl32 -lglu32 -lwinmm
 if %ERRORLEVEL% EQU 0 (
     echo Compilation successful! Running...
     Interactive3DMuseum.exe

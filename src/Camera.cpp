@@ -7,7 +7,7 @@
 #endif
 
 Camera::Camera(float startX, float startY, float startZ) 
-    : x(startX), y(startY), z(startZ), yaw(-90.0f), pitch(0.0f), speed(5.0f), sensitivity(0.15f) {}
+    : x(startX), y(startY), z(startZ), yaw(-90.0f), pitch(0.0f), speed(5.0f), sensitivity(0.15f), blocked(false) {}
 
 void Camera::update(const Input& input, float deltaTime, const std::vector<BoundingBox>& walls) {
     float moveSpeed = speed * deltaTime;
@@ -41,11 +41,16 @@ void Camera::update(const Input& input, float deltaTime, const std::vector<Bound
     }
     
     // Simple sliding collision: check X and Z movement independently
+    blocked = false;
     if (!checkCollision(nextX, z, walls)) {
         x = nextX;
+    } else {
+        blocked = true;
     }
     if (!checkCollision(x, nextZ, walls)) {
         z = nextZ;
+    } else {
+        blocked = true;
     }
 }
 
@@ -69,6 +74,11 @@ void Camera::processMouse(float deltaX, float deltaY) {
     // Clamp pitch
     if (pitch > 89.0f) pitch = 89.0f;
     if (pitch < -89.0f) pitch = -89.0f;
+}
+
+Vector3 Camera::getForward() const {
+    const float radYaw = yaw * (float)M_PI / 180.0f;
+    return {(float)cos(radYaw), 0.0f, (float)sin(radYaw)};
 }
 
 Vector3 Camera::getLookDirection() const {

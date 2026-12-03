@@ -10,14 +10,24 @@ enum MenuCommand {
     CMD_FLOOR_MARBLE,
     CMD_FLOOR_WOOD,
     CMD_EXIT,
-    CMD_PREVIOUS = 400, // the rest control the full-screen exhibit
+    CMD_PREVIOUS = 400, // control the full-screen exhibit
     CMD_NEXT,
     CMD_INCREASE,
     CMD_DECREASE,
     CMD_PAUSE,
     CMD_STEP,
     CMD_RESTART,
-    CMD_CLOSE
+    CMD_CLOSE,
+    CMD_PROJECTION = 500, // + Projection
+    CMD_STEREO = 600,     // + Stereo
+    CMD_MINIMAP = 700,
+    CMD_TOUR,
+    CMD_SOUND,
+    CMD_HELP,
+    CMD_GASKET,
+    CMD_VISIBILITY,
+    CMD_CULLING,
+    CMD_WIREFRAME
 };
 
 struct Menus {
